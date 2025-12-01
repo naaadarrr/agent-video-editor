@@ -1,0 +1,1 @@
+export { SegmentStrip as Timeline } from './SegmentStrip';

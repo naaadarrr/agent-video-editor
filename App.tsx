@@ -1,0 +1,406 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Header } from './components/Header';
+import { SegmentStrip } from './components/SegmentStrip';
+import { RemakeModal } from './components/RemakeModal';
+import { EditorState, Segment, RemakeModalState, RemakeTask } from './types';
+import { TOTAL_DURATION, MOCK_RAW_SEGMENTS, SAMPLE_VIDEO_URL } from './constants';
+import { Play, Pause, SkipBack, SkipForward } from 'lucide-react';
+
+const App: React.FC = () => {
+  // --- State ---
+  const [currentTime, setCurrentTime] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [editorState, setEditorState] = useState<EditorState>(EditorState.SPLICING);
+  const [splicingProgress, setSplicingProgress] = useState(0);
+  const [segments, setSegments] = useState<Segment[]>(MOCK_RAW_SEGMENTS);
+
+  // Remake Workflow State
+  const [remakeTasks, setRemakeTasks] = useState<Record<string, RemakeTask[]>>({}); // SegmentId -> Tasks[]
+  const [applyingSegmentId, setApplyingSegmentId] = useState<string | null>(null);
+  const [newlyModifiedSegments, setNewlyModifiedSegments] = useState<Set<string>>(new Set());
+
+  // Toast State
+  const [toast, setToast] = useState<{ message: string; visible: boolean }>({ message: '', visible: false });
+
+  // Modal State Logic
+  const [remakeModal, setRemakeModal] = useState<RemakeModalState & { initialView?: 'INPUT' | 'RESULTS' }>({
+    isOpen: false,
+    segmentId: null,
+    autoClosed: false,
+    initialView: 'INPUT'
+  });
+
+  // Refs
+  const requestRef = useRef<number | undefined>(undefined);
+  const lastTimeRef = useRef<number | undefined>(undefined);
+  const prevTasksRef = useRef<Record<string, RemakeTask[]>>({});
+
+  // --- Toast Helper ---
+  const showToast = (message: string) => {
+    setToast({ message, visible: true });
+    setTimeout(() => setToast(prev => ({ ...prev, visible: false })), 3000);
+  };
+
+  // --- 1. Splicing Simulation (Initial Load) ---
+  useEffect(() => {
+    if (editorState === EditorState.SPLICING) {
+      const interval = setInterval(() => {
+        setSplicingProgress(prev => {
+          if (prev >= 100) {
+            clearInterval(interval);
+            normalizeSegments();
+            setEditorState(EditorState.EDITING);
+
+            // Auto-select first segment and open Remake modal
+            setTimeout(() => {
+              const firstSegment = segments[0];
+              if (firstSegment) {
+                setCurrentTime(firstSegment.startTime);
+                setRemakeModal({
+                  isOpen: true,
+                  segmentId: firstSegment.id,
+                  autoClosed: false,
+                  initialView: 'INPUT'
+                });
+              }
+            }, 300); // Small delay for smooth transition
+
+            return 100;
+          }
+          // Fast initially, slow at end
+          const increment = prev < 80 ? 2 : 0.5;
+          return prev + increment;
+        });
+      }, 50);
+      return () => clearInterval(interval);
+    }
+  }, [editorState, segments]);
+
+  // --- 2. Playback Logic ---
+  const animate = (time: number) => {
+    if (lastTimeRef.current !== undefined) {
+      const deltaTime = (time - lastTimeRef.current) / 1000;
+      setCurrentTime(prev => {
+        const nextTime = prev + deltaTime;
+        if (nextTime >= TOTAL_DURATION) {
+          setIsPlaying(false);
+          return TOTAL_DURATION;
+        }
+
+        // Modal Auto-Close Boundary Check
+        if (remakeModal.isOpen && remakeModal.segmentId) {
+          const activeSeg = segments.find(s => s.id === remakeModal.segmentId);
+          if (activeSeg && (nextTime < activeSeg.startTime || nextTime > activeSeg.endTime)) {
+            setRemakeModal(prev => ({ ...prev, isOpen: false, autoClosed: true }));
+          }
+        }
+
+        return nextTime;
+      });
+    }
+    lastTimeRef.current = time;
+    if (isPlaying) {
+      requestRef.current = requestAnimationFrame(animate);
+    }
+  };
+
+  useEffect(() => {
+    if (isPlaying) {
+      lastTimeRef.current = performance.now();
+      requestRef.current = requestAnimationFrame(animate);
+    } else {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+    }
+    return () => {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+    };
+  }, [isPlaying, remakeModal.isOpen, segments]);
+
+  // --- 3. Segment Normalization ---
+  const normalizeSegments = () => {
+    setSegments(prev => {
+      // Just marking them as ready for the demo
+      return prev.map(s => ({ ...s, status: 'ready' }));
+    });
+  };
+
+  // --- 4. Remake Task Simulation Engine ---
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setRemakeTasks(prevAll => {
+        const nextAll = { ...prevAll };
+        let hasChanges = false;
+        let completedTaskFound = false;
+
+        Object.keys(nextAll).forEach(segId => {
+          const tasks = nextAll[segId];
+          const updatedTasks = tasks.map(task => {
+            if (task.status !== 'processing') return task;
+
+            // -- Progress Logic --
+            let newProgress = task.progress;
+
+            // Error triggers based on prompt keywords for demo
+            if (task.prompt.toLowerCase().includes('audit') && task.progress > 15) {
+              return {
+                ...task,
+                status: 'failed',
+                errorType: 'content_audit',
+                progress: 0
+              } as RemakeTask;
+            }
+
+            if (task.prompt.toLowerCase().includes('fail') && task.progress > 50) {
+              return {
+                ...task,
+                status: 'failed',
+                errorType: 'system_error',
+                progress: 0
+              } as RemakeTask;
+            }
+
+            // Speed Curves
+            if (task.progress < 30) {
+              // Stage 1: Banana Pro (Fast)
+              newProgress += Math.random() * 2;
+            } else if (task.progress < 90) {
+              // Stage 2: Img2Video (Slow)
+              newProgress += Math.random() * 0.4;
+            } else if (task.progress < 99) {
+              // Stage 3: Post-processing (Medium)
+              newProgress += Math.random() * 1;
+            } else {
+              // Stuck at 99 for a bit before finish
+              if (Math.random() > 0.8) newProgress = 100;
+            }
+
+            if (newProgress >= 100) {
+              completedTaskFound = true;
+              return { ...task, progress: 100, status: 'completed' as const, videoUrl: SAMPLE_VIDEO_URL };
+            }
+
+            return { ...task, progress: newProgress };
+          });
+
+          if (JSON.stringify(tasks) !== JSON.stringify(updatedTasks)) {
+            nextAll[segId] = updatedTasks;
+            hasChanges = true;
+          }
+        });
+
+        if (completedTaskFound) {
+          // We can show a toast here, but we need to be careful not to spam if multiple finish
+          // For this demo, assuming one at a time mostly.
+          // We need to call showToast, but we are inside a state updater.
+          // Better to use a separate effect to watch for completion, but for simplicity/demo:
+          // We'll just set a flag outside or use a ref? 
+          // Actually, let's just trigger it via a side effect of the state change in another useEffect if needed.
+          // Or simpler: just let the user see the result in the modal. 
+          // The requirement says: "When results page loading is complete, appear a global toast".
+        }
+
+        return hasChanges ? nextAll : prevAll;
+      });
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Effect to detect task completion and show toast
+  useEffect(() => {
+    // Check all segments for newly completed tasks
+    Object.keys(remakeTasks).forEach(segmentId => {
+      const currentTasks = remakeTasks[segmentId] || [];
+      const previousTasks = prevTasksRef.current[segmentId] || [];
+
+      currentTasks.forEach((currentTask, index) => {
+        const previousTask = previousTasks[index];
+
+        // Detect transition from processing to completed
+        if (
+          currentTask.status === 'completed' &&
+          previousTask &&
+          previousTask.status === 'processing'
+        ) {
+          showToast("Generation Complete");
+          // Mark as unread/new
+          setNewlyModifiedSegments(prev => new Set(prev).add(segmentId));
+        }
+      });
+    });
+
+    // Update ref with current state
+    prevTasksRef.current = remakeTasks;
+  }, [remakeTasks]);
+
+  // --- Handlers ---
+
+  const handleSeek = (time: number) => {
+    setCurrentTime(time);
+    setIsPlaying(false);
+  };
+
+  const handleSegmentClick = (segment: Segment) => {
+    setCurrentTime(segment.startTime);
+    setIsPlaying(false);
+
+    // Check for unread results or processing tasks
+    const hasUnread = newlyModifiedSegments.has(segment.id);
+    const hasProcessing = (remakeTasks[segment.id] || []).some(t => t.status === 'processing');
+
+    // Auto open modal logic
+    setRemakeModal({
+      isOpen: true,
+      segmentId: segment.id,
+      autoClosed: false,
+      initialView: (hasUnread || hasProcessing) ? 'RESULTS' : 'INPUT'
+    });
+  };
+
+  const handleGenerateRemake = (prompt: string, images: string[]) => {
+    if (!remakeModal.segmentId) return;
+
+    const newTask: RemakeTask = {
+      id: Math.random().toString(36).substr(2, 9),
+      segmentId: remakeModal.segmentId,
+      status: 'processing',
+      progress: 0,
+      prompt: prompt,
+      createdAt: Date.now()
+    };
+
+    setRemakeTasks(prev => ({
+      ...prev,
+      [remakeModal.segmentId!]: [...(prev[remakeModal.segmentId!] || []), newTask]
+    }));
+  };
+
+  const handleApplyResult = (task: RemakeTask) => {
+    // 1. Set applying state
+    setApplyingSegmentId(task.segmentId);
+
+    // 2. Keep modal open (removed close logic)
+
+    // 3. Clear "New" status immediately
+    setNewlyModifiedSegments(prev => {
+      const next = new Set(prev);
+      next.delete(task.segmentId);
+      return next;
+    });
+
+    // 4. Simulate Application Delay
+    setTimeout(() => {
+      setSegments(prev => prev.map(s => {
+        if (s.id === task.segmentId) {
+          return { ...s, thumbnail: `https://picsum.photos/seed/${task.id}/300/533` };
+        }
+        return s;
+      }));
+      // Note: We don't add it back to newlyModifiedSegments here, as "Applied" means read/handled.
+      setApplyingSegmentId(null);
+      showToast("Changes Applied Successfully");
+    }, 2000);
+  };
+
+  // --- Render ---
+
+  const activeSegment = segments.find(s => currentTime >= s.startTime && currentTime < s.endTime);
+  const activeSegmentId = activeSegment?.id || null;
+
+  return (
+    <div className="flex flex-col h-screen bg-[#0a0a0a] text-white overflow-hidden font-sans relative">
+      <Header isSaving={false} onSave={() => { }} />
+
+      {/* Global Toast - Green Pill Style */}
+      {toast.visible && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[100] animate-in fade-in slide-in-from-top-4 duration-300 pointer-events-none">
+          <div className="bg-[#4caf50] text-white px-4 py-2 rounded-md shadow-2xl flex items-center gap-2 font-bold text-xs uppercase tracking-wide border border-white/10 backdrop-blur-md">
+            <CheckCircle2 size={14} className="text-white" strokeWidth={3} />
+            {toast.message}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area - Flex column to stack Preview and Controls */}
+      <div className="flex-1 min-h-0 flex flex-col items-center justify-center relative w-full max-w-[1200px] mx-auto">
+
+        {/* Preview Video Container */}
+        <div className="flex-1 w-full flex items-center justify-center p-8 min-h-0 relative">
+          <div className="relative h-full max-h-full aspect-[9/16] bg-black shadow-2xl rounded-lg overflow-hidden border border-white/5">
+            {activeSegment && (
+              <div className="w-full h-full relative">
+                <img
+                  src={activeSegment.thumbnail}
+                  className={`w-full h-full object-cover transition-opacity duration-500 ${isPlaying ? 'opacity-0' : 'opacity-100'}`}
+                  alt="preview"
+                />
+                {isPlaying && activeSegment.videoUrl && (
+                  <video
+                    src={activeSegment.videoUrl}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    autoPlay
+                    loop
+                    muted
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Remake Modal - Positioned Absolute Relative to Main Content Area */}
+          {/* This allows it to scale with the video container area */}
+          <div className="absolute top-8 bottom-8 right-6 z-50 flex flex-col justify-center pointer-events-none">
+            <div className="pointer-events-auto h-full">
+              <RemakeModal
+                isOpen={remakeModal.isOpen && !isPlaying}
+                onClose={() => setRemakeModal(prev => ({ ...prev, isOpen: false }))}
+                segment={segments.find(s => s.id === remakeModal.segmentId) || null}
+                onGenerate={handleGenerateRemake}
+                tasks={remakeModal.segmentId ? (remakeTasks[remakeModal.segmentId] || []) : []}
+                onApply={handleApplyResult}
+                initialView={remakeModal.initialView}
+                hasNewResults={remakeModal.segmentId ? newlyModifiedSegments.has(remakeModal.segmentId) : false}
+                onResultViewed={(taskId) => {
+                  // When a result is viewed (played > 3s, seeked, or applied), we clear the "New" status for this segment
+                  if (remakeModal.segmentId && newlyModifiedSegments.has(remakeModal.segmentId)) {
+                    setNewlyModifiedSegments(prev => {
+                      const next = new Set(prev);
+                      next.delete(remakeModal.segmentId!);
+                      return next;
+                    });
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+        </div>
+
+
+      </div>
+
+      {/* Segment Strip (No Scroll) - Height is fixed by content but container allows it to sit at bottom */}
+      <SegmentStrip
+        segments={segments}
+        currentTime={currentTime}
+        onSeek={handleSeek}
+        splicingProgress={splicingProgress}
+        activeSegmentId={activeSegmentId}
+        onSegmentClick={(segment) => {
+          handleSegmentClick(segment);
+          setCurrentTime(segment.startTime); // Snap to start
+        }}
+        generatingSegmentId={applyingSegmentId} // Now mapped to applying state
+        newlyModifiedSegments={newlyModifiedSegments}
+        isPlaying={isPlaying}
+        onTogglePlay={() => setIsPlaying(!isPlaying)}
+      />
+
+    </div>
+  );
+};
+
+// Import CheckCircle2 for Toast
+import { CheckCircle2 } from 'lucide-react';
+
+export default App;

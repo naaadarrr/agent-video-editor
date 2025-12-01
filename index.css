@@ -1,0 +1,52 @@
+.animate-gradient-xy {
+    animation: gradient-xy 2s linear infinite;
+}
+
+@keyframes gradient-xy {
+    0% {
+        background-position: 0% 50%;
+    }
+
+    100% {
+        background-position: 200% 50%;
+    }
+}
+
+.gradient-border-mask {
+    /* Vibrant neon gradient: Pink -> Purple -> Cyan -> Green -> Yellow -> Orange -> Pink */
+    background: linear-gradient(90deg,
+            #FF00CC,
+            #333399,
+            #00CCFF,
+            #00FF00,
+            #FFFF00,
+            #FF0000,
+            #FF00CC);
+    background-size: 200% 100%;
+    -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+    mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    padding: 3px;
+    /* Slightly thicker border for neon effect */
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+@keyframes shimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.animate-shimmer {
+    animation: shimmer 2s infinite linear;
+}
