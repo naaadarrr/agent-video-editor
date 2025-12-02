@@ -303,12 +303,19 @@ const App: React.FC = () => {
     setCurrentTime(clickTime);
     setIsPlaying(false);
 
+    // Check if this segment has any tasks (especially processing or completed ones)
+    const segmentTasks = remakeTasks[segment.id] || [];
+    const hasTasks = segmentTasks.length > 0;
+    
+    // If segment has tasks, open RESULTS view; otherwise open INPUT view
+    const initialView: 'INPUT' | 'RESULTS' = hasTasks ? 'RESULTS' : 'INPUT';
+
     // Open the modal for this segment
     setRemakeModal({
       isOpen: true,
       segmentId: segment.id,
       autoClosed: false,
-      initialView: 'INPUT'
+      initialView: initialView
     });
   };
 
@@ -364,7 +371,7 @@ const App: React.FC = () => {
   const activeSegmentId = activeSegment?.id || null;
 
   return (
-    <div className="flex flex-col h-screen bg-[#0a0a0a] text-white overflow-hidden font-sans relative">
+    <div className="flex flex-col h-screen bg-[#0f0f0f] text-white overflow-hidden font-sans relative">
       <Header isSaving={false} onSave={() => { }} />
 
       {/* Global Toast - Green Pill Style */}

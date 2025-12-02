@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { X, Play, Pause, Volume2, VolumeX, CheckCircle2 } from 'lucide-react';
+import { X, Play, Pause, CheckCircle2 } from 'lucide-react';
 
 interface FullscreenVideoPreviewProps {
     videoUrl: string;
@@ -17,7 +17,6 @@ export const FullscreenVideoPreview: React.FC<FullscreenVideoPreviewProps> = ({
     const videoRef = useRef<HTMLVideoElement>(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [progress, setProgress] = useState(0);
-    const [isMuted, setIsMuted] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
 
@@ -54,13 +53,6 @@ export const FullscreenVideoPreview: React.FC<FullscreenVideoPreviewProps> = ({
         }
     };
 
-    const toggleMute = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (videoRef.current) {
-            videoRef.current.muted = !isMuted;
-            setIsMuted(!isMuted);
-        }
-    };
 
     // Auto play when opened
     useEffect(() => {
@@ -91,20 +83,12 @@ export const FullscreenVideoPreview: React.FC<FullscreenVideoPreviewProps> = ({
 
                 {/* Video Container */}
                 <div className="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl bg-black group">
-                    {/* Mute Button (Inside video, top-right) */}
-                    <button
-                        onClick={toggleMute}
-                        className="absolute top-4 right-4 z-30 text-white/80 hover:text-white bg-black/40 hover:bg-black/60 backdrop-blur-md p-2 rounded-full transition-all"
-                    >
-                        {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-                    </button>
-
                     <video
                         ref={videoRef}
                         src={videoUrl}
                         className="w-full h-full object-contain"
                         loop
-                        muted={isMuted}
+                        muted={false}
                         onTimeUpdate={handleTimeUpdate}
                         onEnded={() => setIsPlaying(false)}
                         onClick={handlePlayToggle}

@@ -58,6 +58,10 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setView(initialView);
+      // When opening RESULTS view, clear the "new" status for this segment
+      if (initialView === 'RESULTS' && segment?.id && hasNewResults) {
+        onResultViewed && onResultViewed(segment.id);
+      }
     } else {
       setTimeout(() => {
         setSelectedShortcutId(null);
@@ -67,7 +71,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
         setView('INPUT');
       }, 300);
     }
-  }, [isOpen, segment?.id, initialView]);
+  }, [isOpen, segment?.id, initialView, hasNewResults, onResultViewed]);
 
   if (!isOpen || !segment) return null;
 
@@ -105,6 +109,11 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
     const images = uploadItems.map(i => i.previewUrl);
     onGenerate(prompt, images);
     setView('RESULTS');
+    
+    // Clear "new" status when switching to RESULTS view
+    if (segment?.id && hasNewResults) {
+      onResultViewed && onResultViewed(segment.id);
+    }
 
     // Clear state
     setSelectedShortcutId(null);
@@ -148,10 +157,10 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   const isStage2 = !!selectedShortcutId; // Something selected
 
   return (
-    <div className="fixed top-[80px] right-6 z-50 animate-in slide-in-from-right-4 fade-in duration-300">
+    <div className="fixed top-[80px] right-6 bottom-[224px] z-50 animate-in slide-in-from-right-4 fade-in duration-300 flex flex-col">
       {/* Fixed Width & Responsive Height Container */}
       <div
-        className="w-[400px] max-h-[calc(100vh-120px)] bg-[#1c1c1d] border border-white/5 rounded-2xl overflow-hidden flex flex-col shadow-2xl shadow-black/50 transition-all duration-500 ease-in-out relative"
+        className="w-[316px] h-full bg-[#1c1c1d] border border-white/5 rounded-2xl overflow-hidden flex flex-col shadow-2xl shadow-black/50 transition-all duration-500 ease-in-out relative group/scrollbar"
       >
 
         {/* 1. Header */}
@@ -170,7 +179,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
             )}
             <span className="font-semibold text-white">
               {view === 'INPUT'
-                ? (isStage2 ? currentShortcut?.label : 'Remake Segment')
+                ? (isStage2 ? currentShortcut?.label : 'Remake')
                 : `Remake Results: Scene ${segment?.index}`}
             </span>
           </div>
@@ -179,7 +188,13 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
             {/* History Button - Hidden in RESULTS view and when no tasks */}
             {view !== 'RESULTS' && tasks.length > 0 && (
               <button
-                onClick={() => setView('RESULTS')}
+                onClick={() => {
+                  setView('RESULTS');
+                  // Clear "new" status when switching to RESULTS view
+                  if (segment?.id && hasNewResults) {
+                    onResultViewed && onResultViewed(segment.id);
+                  }
+                }}
                 className="relative text-gray-400 hover:text-white transition-colors"
                 title="View History"
               >
@@ -215,7 +230,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
                         <span className="text-sm font-semibold text-gray-200 group-hover:text-white transition-colors">
                           {shortcut.label}
                         </span>
-                        <ChevronRight size={18} className="text-gray-500 group-hover:translate-x-1 transition-transform" />
+                        <ChevronRight size={18} className="text-gray-500 transition-transform group-hover:translate-x-1" />
                       </div>
                     </button>
                   ))}
@@ -277,7 +292,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
 
           {/* VIEW: RESULTS */}
           {view === 'RESULTS' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-300 h-full flex flex-col">
+            <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-300">
               <div className="grid grid-cols-2 gap-4 pb-4">
                 <VideoResultCard
                   isOriginal={true}
