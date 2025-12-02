@@ -53,16 +53,23 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
 
   // Refs
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const prevSegmentIdRef = useRef<string | null>(null);
 
-  // Reset state on open/close
+  // Reset state on open/close or segment change
   useEffect(() => {
     if (isOpen) {
-      setView(initialView);
+      // Only reset view when segment changes or modal first opens
+      const segmentChanged = prevSegmentIdRef.current !== segment?.id;
+      if (segmentChanged) {
+        setView(initialView);
+        prevSegmentIdRef.current = segment?.id || null;
+      }
       // When opening RESULTS view, clear the "new" status for this segment
-      if (initialView === 'RESULTS' && segment?.id && hasNewResults) {
+      if (initialView === 'RESULTS' && segment?.id && hasNewResults && segmentChanged) {
         onResultViewed && onResultViewed(segment.id);
       }
     } else {
+      prevSegmentIdRef.current = null;
       setTimeout(() => {
         setSelectedShortcutId(null);
         setPrompt('');
