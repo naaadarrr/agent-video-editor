@@ -42,3 +42,16 @@ export interface RemakeTask {
   errorMessage?: string;
   createdAt: number;
 }
+
+export interface UploadItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
+export interface RemakeDraft {
+  view: 'INPUT' | 'RESULTS';
+  shortcutId: string | null;
+  prompt: string;
+  uploadItems: UploadItem[];
+}

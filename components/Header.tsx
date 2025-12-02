@@ -18,7 +18,7 @@ export const Header: React.FC<HeaderProps> = ({ isSaving, onSave }) => {
       <div className="flex items-center gap-4">
         <button
           onClick={onSave}
-          className="flex items-center justify-center px-4 py-[9px] bg-[#4e40f3] hover:bg-[#3d31ca] text-white text-sm font-semibold rounded-lg transition-all"
+          className="flex items-center justify-center px-4 py-[8px] bg-[#4e40f3] hover:bg-[#3d31ca] text-white text-sm font-semibold rounded-lg transition-all"
         >
           {isSaving ? (
             <span className="flex items-center gap-2">

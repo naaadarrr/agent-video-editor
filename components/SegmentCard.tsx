@@ -7,6 +7,7 @@ interface SegmentCardProps {
   isActive: boolean;
   isGenerating?: boolean;
   isNew?: boolean;
+  isSplicing?: boolean;
   onClick: () => void;
   onNewClick?: () => void;
 }
@@ -17,21 +18,27 @@ export const SegmentCard: React.FC<SegmentCardProps> = ({
   isActive,
   isGenerating,
   isNew,
+  isSplicing = false,
   onClick,
   onNewClick
 }) => {
-  const duration = segment.endTime - segment.startTime;
-
   return (
     <div
       onClick={(e) => {
-        e.stopPropagation();
-        onClick();
+        // Calculate relative click position within this segment
+        const rect = e.currentTarget.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const relativePosition = clickX / rect.width; // 0 to 1
+
+        onClick(relativePosition);
       }}
       style={{ width: `${widthPercentage}%` }}
-      className={`relative h-full border-r border-[#0f0f0f] bg-gray-800 transition-all group overflow-hidden cursor-pointer ${isActive ? 'ring-2 ring-inset ring-white z-10' : 'hover:bg-gray-700'
-        }`}
+      className={`relative h-full transition-all group overflow-hidden cursor-pointer rounded-[8px] ${isActive ? 'z-10' : ''}`}
     >
+      {/* Selection Border - Only on selected/active segment */}
+      {isActive && (
+        <div className="absolute inset-0 border-[1.5px] border-[#4E40F3] pointer-events-none z-50 rounded-[8px]" />
+      )}
       {/* Generating Shimmer Sweep Effect */}
       {isGenerating && (
         <div className="absolute inset-0 z-20 pointer-events-none overflow-hidden">
@@ -40,6 +47,11 @@ export const SegmentCard: React.FC<SegmentCardProps> = ({
 
           {/* Shimmer Sweep Animation */}
           <div className="absolute inset-0 -translate-x-full animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12" />
+
+          {/* Generating Label */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="text-[10px] font-bold text-white/90 tracking-wider uppercase drop-shadow-md animate-pulse">Generating...</span>
+          </div>
         </div>
       )}
 
@@ -51,28 +63,19 @@ export const SegmentCard: React.FC<SegmentCardProps> = ({
         draggable={false}
       />
 
+
       {/* Index Badge (Always visible, clean circle) */}
-      <div className="absolute bottom-2 left-2 w-5 h-5 bg-black/60 backdrop-blur-sm rounded-full flex items-center justify-center border border-white/10 z-20 pointer-events-none">
+      <div className="absolute bottom-1 left-1 w-5 h-5 bg-black/60 backdrop-blur-sm rounded-full flex items-center justify-center border border-white/10 z-20 pointer-events-none">
         <span className={`text-[10px] font-bold ${isActive ? 'text-white' : 'text-white/70'}`}>{segment.index}</span>
+
+        {/* Red Dot (Unread Notification) - Attached to Badge */}
+        {isNew && (
+          <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-red-500 rounded-full border border-[#1C1C1D]" />
+        )}
       </div>
 
-      {/* NEW Badge - Clickable */}
-      {isNew && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onNewClick && onNewClick();
-          }}
-          className="absolute top-2 right-2 px-1.5 py-0.5 bg-red-500 rounded text-[8px] font-bold text-white z-20 shadow-sm hover:bg-red-600 transition-colors cursor-pointer"
-        >
-          NEW
-        </button>
-      )}
-
-      {/* Duration Label (Hover only) */}
-      <div className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/80 backdrop-blur-md rounded text-[9px] font-mono text-gray-300 opacity-0 group-hover:opacity-100 transition-all duration-200 translate-y-2 group-hover:translate-y-0 z-20 pointer-events-none">
-        {duration.toFixed(1)}s
-      </div>
+      {/* Failed Status Label */}
+      {/* Assuming we might pass a status prop later, for now using a placeholder if needed, or relying on isGenerating */}
 
       {/* Active Overlay (Inner Glow) */}
       {isActive && (

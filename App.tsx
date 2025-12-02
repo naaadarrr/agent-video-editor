@@ -30,6 +30,10 @@ const App: React.FC = () => {
     initialView: 'INPUT'
   });
 
+  // Save Changes State
+  const [baselineSegments, setBaselineSegments] = useState<Segment[]>([]);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
   // Refs
   const requestRef = useRef<number | undefined>(undefined);
   const lastTimeRef = useRef<number | undefined>(undefined);
@@ -39,6 +43,19 @@ const App: React.FC = () => {
   const showToast = (message: string) => {
     setToast({ message, visible: true });
     setTimeout(() => setToast(prev => ({ ...prev, visible: false })), 3000);
+  };
+
+  // --- Deep Equality Check Utility ---
+  const deepEqual = (a: any, b: any): boolean => {
+    return JSON.stringify(a) === JSON.stringify(b);
+  };
+
+  // --- Save Handler ---
+  const handleSave = () => {
+    setBaselineSegments([...segments]);
+    setHasUnsavedChanges(false);
+    showToast('Changes saved');
+    // TODO: Persist to backend/localStorage if needed
   };
 
   // --- 1. Splicing Simulation (Initial Load) ---
@@ -58,10 +75,12 @@ const App: React.FC = () => {
                 setCurrentTime(firstSegment.startTime);
                 setRemakeModal({
                   isOpen: true,
-                  segmentId: firstSegment.id,
+                  segmentId: segments[0].id,
                   autoClosed: false,
                   initialView: 'INPUT'
                 });
+                // Initialize baseline snapshot after splicing completes
+                setBaselineSegments([...segments]);
               }
             }, 300); // Small delay for smooth transition
 
@@ -75,6 +94,14 @@ const App: React.FC = () => {
       return () => clearInterval(interval);
     }
   }, [editorState, segments]);
+
+  // --- Change Detection ---
+  useEffect(() => {
+    if (baselineSegments.length > 0) {
+      const hasChanges = !deepEqual(segments, baselineSegments);
+      setHasUnsavedChanges(hasChanges);
+    }
+  }, [segments, baselineSegments]);
 
   // --- 2. Playback Logic ---
   const animate = (time: number) => {
@@ -119,8 +146,35 @@ const App: React.FC = () => {
   // --- 3. Segment Normalization ---
   const normalizeSegments = () => {
     setSegments(prev => {
-      // Just marking them as ready for the demo
-      return prev.map(s => ({ ...s, status: 'ready' }));
+      let newSegments: Segment[] = [];
+
+      // 1. Filter & Merge (< 0.5s)
+      // Calculate duration from startTime and endTime
+      const filtered = prev.filter(s => (s.endTime - s.startTime) >= 0.5);
+
+      // 2. Split (> 10s)
+      filtered.forEach(seg => {
+        const duration = seg.endTime - seg.startTime;
+        if (duration > 10) {
+          const parts = Math.ceil(duration / 10);
+          const partDuration = duration / parts;
+          for (let i = 0; i < parts; i++) {
+            newSegments.push({
+              ...seg,
+              id: `${seg.id}_part_${i}`,
+              startTime: seg.startTime + (i * partDuration),
+              endTime: seg.startTime + ((i + 1) * partDuration),
+              index: newSegments.length + 1,
+              status: 'ready'
+            });
+          }
+        } else {
+          newSegments.push({ ...seg, index: newSegments.length + 1, status: 'ready' });
+        }
+      });
+
+      // Recalculate indices
+      return newSegments.map((s, i) => ({ ...s, index: i + 1 }));
     });
   };
 
@@ -233,27 +287,28 @@ const App: React.FC = () => {
     prevTasksRef.current = remakeTasks;
   }, [remakeTasks]);
 
-  // --- Handlers ---
-
+  // --- Timeline Seek Handler ---
   const handleSeek = (time: number) => {
     setCurrentTime(time);
-    setIsPlaying(false);
+    setIsPlaying(false); // Auto-pause on manual seek
   };
 
-  const handleSegmentClick = (segment: Segment) => {
-    setCurrentTime(segment.startTime);
+  // --- Segment Click Handler ---
+  const handleSegmentClick = (segment: Segment, relativePosition: number = 0) => {
+    // Calculate precise time based on click position
+    const segmentDuration = segment.endTime - segment.startTime;
+    const clickTime = segment.startTime + (relativePosition * segmentDuration);
+
+    // Update time and pause playback
+    setCurrentTime(clickTime);
     setIsPlaying(false);
 
-    // Check for unread results or processing tasks
-    const hasUnread = newlyModifiedSegments.has(segment.id);
-    const hasProcessing = (remakeTasks[segment.id] || []).some(t => t.status === 'processing');
-
-    // Auto open modal logic
+    // Open the modal for this segment
     setRemakeModal({
       isOpen: true,
       segmentId: segment.id,
       autoClosed: false,
-      initialView: (hasUnread || hasProcessing) ? 'RESULTS' : 'INPUT'
+      initialView: 'INPUT'
     });
   };
 
@@ -304,6 +359,7 @@ const App: React.FC = () => {
 
   // --- Render ---
 
+  // Active segment based on playhead position
   const activeSegment = segments.find(s => currentTime >= s.startTime && currentTime < s.endTime);
   const activeSegmentId = activeSegment?.id || null;
 
@@ -386,9 +442,12 @@ const App: React.FC = () => {
         onSeek={handleSeek}
         splicingProgress={splicingProgress}
         activeSegmentId={activeSegmentId}
-        onSegmentClick={(segment) => {
+        onSegmentClick={(segment, relativePosition) => {
           handleSegmentClick(segment);
-          setCurrentTime(segment.startTime); // Snap to start
+          // Calculate precise time based on click position within segment
+          const segmentDuration = segment.endTime - segment.startTime;
+          const clickTime = segment.startTime + (relativePosition * segmentDuration);
+          setCurrentTime(clickTime);
         }}
         generatingSegmentId={applyingSegmentId} // Now mapped to applying state
         newlyModifiedSegments={newlyModifiedSegments}

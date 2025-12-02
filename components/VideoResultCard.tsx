@@ -9,6 +9,7 @@ interface VideoResultCardProps {
   onApply?: () => void;
   isOriginal?: boolean;
   onViewed?: () => void; // New prop to track "read" status
+  onCardClick?: () => void; // New prop for fullscreen preview
 }
 
 export const VideoResultCard: React.FC<VideoResultCardProps> = ({
@@ -16,12 +17,14 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
   originalSegment,
   onApply,
   isOriginal = false,
-  onViewed
+  onViewed,
+  onCardClick
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [showFeedbackToast, setShowFeedbackToast] = useState(false);
+  const [isHovering, setIsHovering] = useState(false);
 
   // Track viewing time
   const viewingTimeRef = useRef(0);
@@ -44,6 +47,23 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
       if (isPlaying) videoRef.current.pause();
       else videoRef.current.play();
       setIsPlaying(!isPlaying);
+    }
+  };
+
+  // Handle hover play/pause for all completed videos
+  const handleMouseEnter = () => {
+    setIsHovering(true);
+    if ((status === 'completed' || isOriginal) && videoRef.current) {
+      videoRef.current.play();
+      setIsPlaying(true);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    setIsHovering(false);
+    if ((status === 'completed' || isOriginal) && videoRef.current) {
+      videoRef.current.pause();
+      setIsPlaying(false);
     }
   };
 
@@ -91,11 +111,24 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
     onApply && onApply();
   };
 
+  const handleCardClick = () => {
+    // Only trigger for completed videos (original or completed remakes)
+    if (status === 'completed' || isOriginal) {
+      onCardClick && onCardClick();
+    }
+  };
+
   // Determine Source URL
   const videoSrc = isOriginal ? SAMPLE_VIDEO_URL : (status === 'completed' ? SAMPLE_VIDEO_URL : '');
 
   return (
-    <div className={`relative group bg-[#1A1A1A] rounded-xl overflow-hidden border border-white/5 aspect-[9/16] shadow-lg flex flex-col w-full`}>
+    <div
+      onClick={handleCardClick}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`relative group bg-[#1A1A1A] rounded-xl overflow-hidden border border-white/5 aspect-[9/16] shadow-lg flex flex-col w-full ${(status === 'completed' || isOriginal) ? 'cursor-pointer hover:border-white/20 transition-colors' : ''
+        }`}
+    >
 
       {/* 1. Header / Label */}
       <div className="absolute top-3 left-3 z-20 flex gap-2">
@@ -128,13 +161,11 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
             <video
               ref={videoRef}
               src={videoSrc}
-              className="w-full h-full object-cover cursor-pointer"
+              className="w-full h-full object-cover"
               loop
-              muted={false} // Requirement: Default sound on
-              onTimeUpdate={handleTimeUpdate}
-              onEnded={() => setIsPlaying(false)}
-              onClick={handlePlayToggle}
-              onSeeked={handleSeek}
+              muted={true} // Muted by default in list view
+              autoPlay={false} // Never auto play, only on hover or fullscreen
+              playsInline
             />
 
             {/* Apply Button (Only if completed remakes) - Positioned at bottom center */}
@@ -158,10 +189,11 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
 
             {/* Percentage Label (Top Left of the card? Or centered? User said "centered above bar") */}
             {/* Actually user said "Progress number appears centered above the progress bar" */}
-            <div className="w-full max-w-[80%] space-y-2 flex flex-col items-start">
+            {/* Percentage Label (Centered) */}
+            <div className="w-full max-w-[80%] space-y-2 flex flex-col items-center">
               {/* Percentage Badge - No Background, Large Text */}
-              <div className="w-full flex justify-start mb-1">
-                <span className="text-[#4E40F3] font-bold text-xl font-mono">
+              <div className="w-full flex justify-center mb-1">
+                <span className="text-[#4E40F3] font-bold text-3xl font-mono">
                   {Math.floor(taskProgress)}%
                 </span>
               </div>

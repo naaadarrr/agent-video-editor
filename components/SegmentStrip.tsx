@@ -10,7 +10,7 @@ interface SegmentStripProps {
   onSeek: (time: number) => void;
   splicingProgress: number;
   activeSegmentId: string | null;
-  onSegmentClick: (segment: Segment) => void;
+  onSegmentClick: (segment: Segment, relativePosition: number) => void;
   generatingSegmentId?: string | null;
   isPlaying: boolean;
   onTogglePlay: () => void;
@@ -32,6 +32,22 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const isSplicing = splicingProgress < 100;
+
+  // --- Hover Guide Logic ---
+  const [hoverPosition, setHoverPosition] = useState<number | null>(null);
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const pct = Math.max(0, Math.min(100, (x / rect.width) * 100));
+      setHoverPosition(pct);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    setHoverPosition(null);
+  };
 
   // --- Global Needle Drag Logic ---
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -87,25 +103,32 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
   // Calculate needle position percentage
   const needleLeft = Math.min((currentTime / TOTAL_DURATION) * 100, 100);
 
+  // Helper for time format 00:06.24
+  const formatTimeCode = (time: number) => {
+    const minutes = Math.floor(time / 60);
+    const seconds = Math.floor(time % 60);
+    const centiseconds = Math.floor((time % 1) * 100);
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${centiseconds.toString().padStart(2, '0')}`;
+  };
+
   return (
-    <div className="w-[80%] mx-auto bg-[#1C1C1D] rounded-xl px-6 pt-2 pb-6 flex flex-col relative select-none mt-auto mb-6">
+    <div className="w-[90%] mx-auto bg-[#1C1C1D] rounded-xl px-4 pt-2 pb-4 flex flex-col relative select-none mt-auto mb-6 shadow-2xl border border-white/5">
 
-      <div className="flex items-center justify-center gap-4 mb-3">
-
+      <div className="flex items-center justify-center gap-4 mb-1 px-1 pb-3 border-b border-white/5">
         {/* Play/Pause Button */}
         <button
-          className="p-2 text-white hover:text-[#4E40F3] transition-colors"
+          className="p-2 text-white hover:text-[#4E40F3] transition-colors rounded-full hover:bg-white/5"
           onClick={(e) => {
             e.stopPropagation();
             onTogglePlay();
           }}
         >
-          {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
+          {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
 
         {/* Time Display */}
-        <div className="font-medium text-xs select-none font-mono text-white/50">
-          <span className="text-white">{currentTime.toFixed(2)}</span> / {TOTAL_DURATION.toFixed(2)}
+        <div className="text-xs text-white/50 px-2 py-1 tabular-nums" style={{ fontFamily: 'Inter, sans-serif' }}>
+          <span className="text-white">{formatTimeCode(currentTime)}</span> / {formatTimeCode(TOTAL_DURATION)}
         </div>
       </div>
 
@@ -113,13 +136,51 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
       {/* Outer wrapper for needle + strip */}
       <div
         ref={containerRef}
-        className="relative w-full h-24 group/strip"
+        className="relative w-full h-28 group/strip select-none"
         onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
         style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
       >
 
-        {/* SEGMENTS CONTAINER (Clipped) */}
-        <div className="absolute inset-x-0 bottom-0 h-20 rounded-lg overflow-hidden bg-[#121212]">
+        {/* Ruler / Ticks - Facing Down */}
+        <div className="absolute top-0 inset-x-0 h-6 pointer-events-none select-none">
+          {Array.from({ length: Math.ceil(TOTAL_DURATION) + 1 }).map((_, i) => {
+            const isMajor = i % 5 === 0;
+            const pct = (i / TOTAL_DURATION) * 100;
+            if (pct > 100) return null;
+            const isLastTick = i === Math.ceil(TOTAL_DURATION);
+
+            return (
+              <div
+                key={i}
+                className={`absolute top-0 flex items-center gap-1 ${i === 0 ? '' : isLastTick ? 'right-0' : 'transform -translate-x-1/2'}`}
+                style={isLastTick ? {} : { left: `${pct}%` }}
+              >
+                {/* Tick Mark - Hanging down from top */}
+                <div className={`w-[1px] ${isMajor ? 'h-3 bg-white/50' : 'h-1.5 bg-white/20'}`} />
+
+                {/* Time Label (Only for major ticks) - Right of tick, vertically centered */}
+                {isMajor && (
+                  <span className="text-[10px] text-gray-500 font-medium leading-none ml-1" style={{ fontFamily: 'Inter, sans-serif' }}>
+                    {formatTimeCode(i).slice(0, 5)}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Hover Guide Line (Yellow) - Aligned with ticks */}
+        {hoverPosition !== null && !isDragging && !isSplicing && (
+          <div
+            className="absolute top-0 bottom-0 w-[1px] bg-yellow-400/50 z-40 pointer-events-none"
+            style={{ left: `${hoverPosition}%` }}
+          />
+        )}
+
+        {/* SEGMENTS CONTAINER (Fit Width) */}
+        <div className="absolute top-6 inset-x-0 bottom-0 rounded-lg overflow-hidden">
 
           {/* Loading Overlay */}
           {isSplicing && (
@@ -127,7 +188,7 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
               <div className="w-1/3 max-w-md space-y-3">
                 <div className="h-1.5 w-full bg-gray-800 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-purple-500 transition-all duration-300 ease-out"
+                    className="h-full bg-gradient-to-r from-[#FF0080] via-[#7928CA] to-[#4E40F3] transition-all duration-300 ease-out"
                     style={{ width: `${splicingProgress}%` }}
                   />
                 </div>
@@ -140,7 +201,7 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
           )}
 
           {/* Segments Row */}
-          <div className="absolute inset-0 flex h-full">
+          <div className="absolute inset-0 flex h-full w-full gap-1">
             {segments.map((segment) => {
               const duration = segment.endTime - segment.startTime;
               const widthPct = (duration / TOTAL_DURATION) * 100;
@@ -153,35 +214,33 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
                   isActive={segment.id === activeSegmentId}
                   isGenerating={segment.id === generatingSegmentId}
                   isNew={newlyModifiedSegments.has(segment.id)}
-                  onClick={() => onSegmentClick(segment)}
-                  onNewClick={() => onSegmentClick(segment)}
+                  isSplicing={isSplicing}
+                  onClick={(relativePos) => onSegmentClick(segment, relativePos)}
+                  onNewClick={() => onSegmentClick(segment, 0)}
                 />
               );
             })}
           </div>
         </div>
 
-        {/* Global Playback Needle (Extends above) */}
+        {/* Global Playback Needle - Aligned with ticks */}
         {!isSplicing && (
           <div
-            className="absolute top-0 bottom-0 w-0.5 bg-white z-40 pointer-events-none"
+            className="absolute top-0 bottom-0 w-0.5 bg-[#4E40F3] z-40 pointer-events-none"
             style={{
               left: `${needleLeft}%`,
             }}
           >
-            {/* Needle Body (White line) */}
-            <div className="absolute top-0 bottom-0 left-0 w-full bg-white shadow-[0_0_2px_rgba(0,0,0,0.5)]"></div>
+            {/* Needle Body */}
+            <div className="absolute top-0 bottom-0 left-0 w-full bg-[#4E40F3] shadow-[0_0_4px_rgba(78,64,243,0.5)]"></div>
 
-            {/* Needle Head (Tag Shape) */}
-            <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-4 h-5 bg-white border border-gray-300 rounded-sm shadow-md flex items-center justify-center">
-              {/* Small indicator line inside head */}
-              <div className="w-0.5 h-2 bg-gray-400 rounded-full"></div>
-            </div>
+            {/* Needle Head */}
+            <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-[#4E40F3] rotate-45 shadow-md"></div>
 
             {/* Tooltip on Drag */}
             {isDragging && (
-              <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-white text-black text-xs font-mono font-bold px-2 py-1 rounded shadow-lg whitespace-nowrap z-50">
-                {currentTime.toFixed(2)}s
+              <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-[#4E40F3] text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg whitespace-nowrap z-50 tabular-nums" style={{ fontFamily: 'Inter, sans-serif' }}>
+                {formatTimeCode(currentTime)}
               </div>
             )}
           </div>

@@ -1,14 +1,14 @@
 import { Segment } from './types';
 
-export const TOTAL_DURATION = 24.0; // 24 seconds
 export const VIDEO_ASPECT_RATIO = 9 / 16;
 export const SAMPLE_VIDEO_URL = "/videos/previewvideo.mp4"; // Local preview video
+export const TOTAL_DURATION = 25; // Fixed max duration
 
-// Helper to generate 10 mock segments for the demo
-const generateRawSegments = (): Segment[] => {
+// Helper to generate 10 mock segments with random durations
+const generateRawSegments = (): { segments: Segment[], totalDuration: number } => {
   const count = 10;
-  const durationPerSegment = TOTAL_DURATION / count;
   const segments: Segment[] = [];
+  let currentTime = 0;
 
   // Map of segment thumbnails (1.png through 10.png, with 7 and 8 being .jpg)
   const thumbnailMap: { [key: number]: string } = {
@@ -24,59 +24,89 @@ const generateRawSegments = (): Segment[] => {
     10: '/videos/10.png',
   };
 
+  // Generate exactly 10 segments with varying durations (1.5s to 4s) to total 25s
+  const durations = [2.0, 2.5, 1.8, 3.2, 2.2, 2.8, 1.5, 3.5, 2.3, 2.7]; // Varying durations
+  let totalGenerated = 0;
+  
+  // Adjust durations to sum exactly to TOTAL_DURATION
+  const sum = durations.reduce((a, b) => a + b, 0);
+  const scale = TOTAL_DURATION / sum;
+  const adjustedDurations = durations.map(d => d * scale);
+
   for (let i = 0; i < count; i++) {
+    const duration = adjustedDurations[i];
+    const startTime = currentTime;
+    const endTime = currentTime + duration;
+
     segments.push({
       id: `raw-${i}`,
       index: i + 1, // 1-based index
-      startTime: i * durationPerSegment,
-      endTime: (i + 1) * durationPerSegment,
+      startTime: startTime,
+      endTime: endTime,
       thumbnail: thumbnailMap[i + 1],
       videoUrl: SAMPLE_VIDEO_URL, // All segments use the same video for now
       status: 'pending'
     });
+
+    currentTime = endTime;
   }
-  return segments;
+
+  currentTime = TOTAL_DURATION;
+
+  return { segments, totalDuration: currentTime };
 };
 
-export const MOCK_RAW_SEGMENTS: Segment[] = generateRawSegments();
+const rawData = generateRawSegments();
+export const MOCK_RAW_SEGMENTS: Segment[] = rawData.segments;
 
 export interface RemakeShortcut {
   id: string;
-  label: string; // The text shown on the button
-  text: string;  // The text inserted into the prompt
+  label: string;
+  defaultPrompt: string;
+  placeholder?: string;
+  hint?: string;
 }
 
 export const REMAKE_SHORTCUTS: RemakeShortcut[] = [
   {
     id: 'product_appearance',
     label: 'Fix Product Appearance',
-    text: 'The product appearance in this shot does not match the real product.'
+    defaultPrompt: 'The product appearance in this shot does not match the real product',
+    hint: 'Please provide 1–6 reference images of your product.'
   },
   {
     id: 'fix_hand',
     label: 'Fix Hand Errors',
-    text: 'Fix hand errors, correcting finger shapes or positions.'
+    defaultPrompt: 'Fix hand errors in the video'
   },
   {
     id: 'remove_text',
     label: 'Remove Subtitles/Text',
-    text: 'Remove subtitles and clean textual overlays from the video.'
+    defaultPrompt: 'Remove abnormal subtitles/text in the frame'
   },
   {
     id: 'replace_text',
     label: 'Replace Text',
-    text: 'Replace the incorrect text with: '
+    defaultPrompt: 'Replace abnormal text with my specified text:',
+    placeholder: 'Enter the corrected text'
   },
   {
     id: 'remove_elements',
     label: 'Remove Elements',
-    text: 'Remove unwanted elements from the scene.'
+    defaultPrompt: 'Remove the specified elements in the frame:',
+    placeholder: 'Enter the elements you want to remove'
   },
   {
     id: 'remove_border',
     label: 'Remove Borders',
-    text: 'Eliminate visible frame borders.'
+    defaultPrompt: 'Remove extra white/black/blue borders'
   },
+  {
+    id: 'custom',
+    label: 'Custom Instruction',
+    defaultPrompt: '',
+    placeholder: 'Describe the modification you want. Currently supports image-level edits only, not audio or duration changes.'
+  }
 ];
 
 export const STYLE_PRESETS = [];

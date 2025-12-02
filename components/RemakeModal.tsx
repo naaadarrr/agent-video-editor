@@ -1,47 +1,55 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Sparkles, Upload, Image as ImageIcon, ChevronRight, Trash2, Plus, ArrowLeft, History } from 'lucide-react';
-import { Segment, RemakeTask } from '../types';
-import { REMAKE_SHORTCUTS, MOCK_AGENT_IMAGES } from '../constants';
+import { ArrowLeft, X, History, Sparkles, Trash2, Plus, ImageIcon, ChevronRight } from 'lucide-react';
+import { RemakeModalState, RemakeTask, Segment } from '../types';
+import { REMAKE_SHORTCUTS } from '../constants';
 import { VideoResultCard } from './VideoResultCard';
-
-interface RemakeModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  segment: Segment | null;
-  onGenerate: (prompt: string, images: string[]) => void;
-  tasks: RemakeTask[];
-  onApply: (task: RemakeTask) => void;
-  initialView?: 'INPUT' | 'RESULTS';
-  hasNewResults?: boolean;
-  onResultViewed?: (taskId: string) => void;
-}
+import { FullscreenVideoPreview } from './FullscreenVideoPreview';
 
 interface UploadItem {
   id: string;
   previewUrl: string;
-  file?: File; // Optional, might be from mock URL
+  file?: File;
 }
 
 type ModalView = 'INPUT' | 'RESULTS';
 
+interface RemakeModalProps {
+  isOpen: boolean;
+  segment: Segment | null;
+  tasks: RemakeTask[];
+  onClose: () => void;
+  onGenerate: (prompt: string, images: string[]) => void;
+  onApply: (task: RemakeTask) => void;
+  initialView?: ModalView;
+  hasNewResults?: boolean;
+  onResultViewed?: (taskId: string) => void;
+}
+
 export const RemakeModal: React.FC<RemakeModalProps> = ({
   isOpen,
-  onClose,
   segment,
-  onGenerate,
   tasks,
+  onClose,
+  onGenerate,
   onApply,
   initialView = 'INPUT',
   hasNewResults = false,
   onResultViewed
 }) => {
-  // State
+  // --- State ---
   const [view, setView] = useState<ModalView>(initialView);
+  const [selectedShortcutId, setSelectedShortcutId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
   const [uploadItems, setUploadItems] = useState<UploadItem[]>([]);
+  const [fullscreenPreview, setFullscreenPreview] = useState<{ videoUrl: string; title: string; onApply?: () => void } | null>(null);
+  const [showAgentSuggestions, setShowAgentSuggestions] = useState(false);
 
-  // Product Popup State
-  const [isProductPopupOpen, setIsProductPopupOpen] = useState(false);
+  // Sample agent suggestion images
+  const agentSuggestions = [
+    'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400',
+    'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400',
+    'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=400'
+  ];
 
   // Refs
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -51,11 +59,11 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
     if (isOpen) {
       setView(initialView);
     } else {
-      // Small delay to allow fade out animation before resetting content
       setTimeout(() => {
+        setSelectedShortcutId(null);
         setPrompt('');
         setUploadItems([]);
-        setIsProductPopupOpen(false);
+        setFullscreenPreview(null);
         setView('INPUT');
       }, 300);
     }
@@ -74,17 +82,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
         file: file
       }));
       setUploadItems(prev => [...prev, ...newItems].slice(0, 6));
-    }
-  };
-
-  const addMockImage = (img: typeof MOCK_AGENT_IMAGES[0]) => {
-    const newItem: UploadItem = {
-      id: img.id,
-      previewUrl: img.url
-    };
-    // Avoid duplicates
-    if (!uploadItems.find(i => i.previewUrl === img.url)) {
-      setUploadItems(prev => [...prev, newItem].slice(0, 6));
+      e.target.value = ''; // Clear the input so the same file can be uploaded again
     }
   };
 
@@ -92,65 +90,94 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
     setUploadItems(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleShortcutClick = (shortcut: typeof REMAKE_SHORTCUTS[0]) => {
-    setPrompt(shortcut.text);
-    if (shortcut.id === 'product_appearance') {
-      setIsProductPopupOpen(true);
-    }
+  const handleShortcutSelect = (shortcut: typeof REMAKE_SHORTCUTS[0]) => {
+    setSelectedShortcutId(shortcut.id);
+    setPrompt(shortcut.defaultPrompt);
+  };
+
+  const handleBackToOptions = () => {
+    setSelectedShortcutId(null);
+    setPrompt('');
+    setUploadItems([]);
   };
 
   const handleGenerateClick = () => {
     const images = uploadItems.map(i => i.previewUrl);
     onGenerate(prompt, images);
     setView('RESULTS');
-    // Clear prompt for next time
+
+    // Clear state
+    setSelectedShortcutId(null);
     setPrompt('');
     setUploadItems([]);
+    setShowAgentSuggestions(false); // Close suggestions
+  };
+
+  // Handle applying suggested image
+  const handleApplySuggestion = (imageUrl: string) => {
+    const newItem: UploadItem = {
+      id: Math.random().toString(36).substr(2, 9),
+      previewUrl: imageUrl,
+      file: null as any // For suggestions, we use URL directly
+    };
+    setUploadItems(prev => [...prev, newItem].slice(0, 6));
+    setShowAgentSuggestions(false);
   };
 
   // --- Validation & Cost ---
-  const cost = 4; // Fixed cost for demo
+  const cost = 4;
 
-  // Logic: If prompt is "Fix Product Appearance", we REQUIRE an image.
-  // Otherwise, just prompt OR image is enough.
-  const isProductFix = prompt === 'Fix Product Appearance';
-  const hasImage = uploadItems.length > 0;
+  const isProductFix = selectedShortcutId === 'product_appearance';
+  const isTextRequired = ['replace_text', 'remove_elements'].includes(selectedShortcutId || '');
 
-  const isValid = isProductFix
-    ? hasImage // Must have image for product fix
-    : (prompt.trim().length > 0 || hasImage);
+  const currentShortcut = REMAKE_SHORTCUTS.find(s => s.id === selectedShortcutId);
 
-  const showQuickReplies = prompt.length === 0;
-  const highlightUpload = isProductFix && !hasImage;
+  let isValid = false;
+  if (selectedShortcutId) {
+    if (isProductFix) {
+      isValid = uploadItems.length > 0; // Must have image for product fix
+    } else if (isTextRequired) {
+      isValid = prompt.trim().length > 0; // Must have text for these options
+    } else {
+      isValid = true; // Other options are always valid (text optional)
+    }
+  }
 
-  // --- Data Processing for Popup ---
-  const suggestedImages = MOCK_AGENT_IMAGES
-    .filter(img => img.name !== '图1')
-    .slice(0, 3);
+  // Stage determination
+  const isStage1 = !selectedShortcutId; // No selection yet
+  const isStage2 = !!selectedShortcutId; // Something selected
 
   return (
-    <div className="fixed top-24 right-5 z-50 animate-in slide-in-from-right-4 fade-in duration-300">
-      {/* Fixed Width & Height Container for both views */}
+    <div className="fixed top-[80px] right-6 z-50 animate-in slide-in-from-right-4 fade-in duration-300">
+      {/* Fixed Width & Responsive Height Container */}
       <div
-        className="w-[400px] h-[600px] bg-[#1c1c1d] border border-white/5 rounded-2xl overflow-hidden flex flex-col shadow-2xl shadow-black/50 transition-all duration-500 ease-in-out relative"
+        className="w-[400px] max-h-[calc(100vh-120px)] bg-[#1c1c1d] border border-white/5 rounded-2xl overflow-hidden flex flex-col shadow-2xl shadow-black/50 transition-all duration-500 ease-in-out relative"
       >
 
-        {/* 1. Header (Sticky) */}
-        <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between bg-[#1c1c1d] shrink-0">
+        {/* 1. Header */}
+        <div className="px-5 py-4 border-b border-white/[0.02] flex items-center justify-between bg-[#1c1c1d] shrink-0">
           <div className="flex items-center gap-2">
             {view === 'RESULTS' && (
               <button onClick={() => setView('INPUT')} className="mr-2 text-gray-500 hover:text-white">
                 <ArrowLeft size={16} />
               </button>
             )}
-            <h2 className="font-semibold text-[#EAEAF5] text-m tracking-wide">
-              {view === 'INPUT' ? 'Remake Shot' : `Remake Results: Scene ${segment.index}`}
-            </h2>
+            {/* Back button for Stage 2 */}
+            {view === 'INPUT' && isStage2 && (
+              <button onClick={handleBackToOptions} className="mr-2 text-gray-500 hover:text-white">
+                <ArrowLeft size={16} />
+              </button>
+            )}
+            <span className="font-semibold text-white">
+              {view === 'INPUT'
+                ? (isStage2 ? currentShortcut?.label : 'Remake Segment')
+                : `Remake Results: Scene ${segment?.index}`}
+            </span>
           </div>
 
           <div className="flex items-center gap-3">
-            {/* History Button (Header) - Hidden in RESULTS view */}
-            {view !== 'RESULTS' && (
+            {/* History Button - Hidden in RESULTS view and when no tasks */}
+            {view !== 'RESULTS' && tasks.length > 0 && (
               <button
                 onClick={() => setView('RESULTS')}
                 className="relative text-gray-400 hover:text-white transition-colors"
@@ -169,89 +196,112 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
           </div>
         </div>
 
-        {/* Content Area (Scrollable) */}
+        {/* Content Area */}
         <div className="p-5 overflow-y-auto custom-scrollbar flex-1 min-h-0 relative">
 
           {/* VIEW: INPUT */}
           {view === 'INPUT' && (
-            <div className="max-w-2xl mx-auto space-y-4 animate-in fade-in slide-in-from-right-8 duration-300">
-              {/* Main Input Container (Wraps Images, Input, and Quick Replies) */}
-              <div className="relative group z-0 bg-[#0F0F0F] border border-white/10 rounded-lg p-3 transition-all focus-within:border-[#6A5ACD] focus-within:ring-1 focus-within:ring-[#6A5ACD]">
-
-                {/* Image Upload Preview (Inside Input, Top) */}
-                {uploadItems.length > 0 && (
-                  <div className="grid grid-cols-6 gap-2 animate-in fade-in duration-200 mb-2">
-                    {uploadItems.map((item, idx) => (
-                      <div key={item.id} className="aspect-square relative group rounded-md overflow-hidden bg-black border border-white/10">
-                        <img src={item.previewUrl} alt="preview" className="w-full h-full object-cover" />
-                        <button
-                          onClick={() => removeItem(idx)}
-                          className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Trash2 size={12} className="text-white" />
-                        </button>
+            <>
+              {/* STAGE 1: Option List */}
+              {isStage1 && (
+                <div className="space-y-2 animate-in fade-in slide-in-from-right-8 duration-300">
+                  {REMAKE_SHORTCUTS.map(shortcut => (
+                    <button
+                      key={shortcut.id}
+                      onClick={() => handleShortcutSelect(shortcut)}
+                      className="w-full text-left p-3 rounded-xl border border-white/10 bg-[#080808] hover:bg-[#2C2C2E] hover:border-[#4E40F3]/60 hover:shadow-lg hover:shadow-[#4E40F3]/10 transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-semibold text-gray-200 group-hover:text-white transition-colors">
+                          {shortcut.label}
+                        </span>
+                        <ChevronRight size={18} className="text-gray-500 group-hover:translate-x-1 transition-transform" />
                       </div>
-                    ))}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* STAGE 2: Input Field */}
+              {isStage2 && (
+                <div className="space-y-4 animate-in fade-in slide-in-from-right-8 duration-300">
+                  {/* Hint Text (e.g. for Product Fix) - Plain text style */}
+                  {currentShortcut?.hint && (
+                    <p className="text-xs text-gray-400">
+                      {currentShortcut.hint}
+                    </p>
+                  )}
+
+                  {/* Input Container (Wraps Images + Textarea) */}
+                  <div className="w-full bg-[#0F0F0F] border border-white/10 rounded-lg p-4 min-h-[200px] focus-within:border-[#4E40F3] transition-colors flex flex-col">
+                    {/* Image Preview Grid (Inside Input) */}
+                    {uploadItems.length > 0 && (
+                      <div className="grid grid-cols-6 gap-2 mb-3">
+                        {uploadItems.map((item, idx) => (
+                          <div key={item.id} className="aspect-square relative group rounded-md overflow-hidden bg-black border border-white/10">
+                            <img src={item.previewUrl} alt="preview" className="w-full h-full object-cover" />
+                            <button
+                              onClick={() => removeItem(idx)}
+                              className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <Trash2 size={12} className="text-white" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Textarea Input */}
+                    <textarea
+                      autoFocus
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
+                      placeholder={currentShortcut?.placeholder || "Describe your changes..."}
+                      className="w-full bg-transparent border-none p-0 text-sm text-white placeholder-gray-500 focus:ring-0 resize-none flex-1 focus:outline-none"
+                    />
                   </div>
-                )}
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                />
-
-                {/* Text Input */}
-                <textarea
-                  autoFocus
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder="Describe the change…"
-                  className="w-full bg-transparent border-none p-0 text-sm text-[#EAEAF5] placeholder-gray-500 focus:outline-none focus:ring-0 min-h-[120px] resize-none mb-4"
-                />
-
-                {/* Quick Actions (Inside Input Container) */}
-                {showQuickReplies && (
-                  <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-200 pt-2 border-t border-white/5">
-                    <div className="flex flex-col gap-1">
-                      {REMAKE_SHORTCUTS.slice(0, 6).map(shortcut => (
-                        <button
-                          key={shortcut.id}
-                          onClick={() => handleShortcutClick(shortcut)}
-                          className="w-full text-left px-3 py-2 hover:bg-[#6A5ACD]/10 rounded-md text-xs text-gray-400 hover:text-[#EAEAF5] transition-all flex items-center justify-between group"
-                        >
-                          <span>{shortcut.label}</span>
-                          <ChevronRight size={12} className="text-gray-600 group-hover:text-[#6A5ACD] transition-colors" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+                  {/* Hidden file input */}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleFileUpload}
+                  />
+                </div>
+              )}
+            </>
           )}
 
           {/* VIEW: RESULTS */}
           {view === 'RESULTS' && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-300 h-full flex flex-col">
-              {/* Results Grid (2 Columns, max width for stability) */}
               <div className="grid grid-cols-2 gap-4 pb-4">
-                {/* 1. Original (Fixed) */}
                 <VideoResultCard
                   isOriginal={true}
                   originalSegment={segment}
+                  onCardClick={() => setFullscreenPreview({
+                    videoUrl: segment?.videoUrl || '/videos/previewvideo.mp4',
+                    title: `Scene ${segment?.index} - Original`
+                  })}
                 />
-
-                {/* 2. Tasks Queue */}
                 {tasks.map(task => (
                   <VideoResultCard
                     key={task.id}
                     task={task}
                     onApply={() => onApply(task)}
                     onViewed={() => onResultViewed && onResultViewed(task.id)}
+                    onCardClick={() => {
+                      if (task.status === 'completed') {
+                        setFullscreenPreview({
+                          videoUrl: task.videoUrl || '/videos/previewvideo.mp4',
+                          title: `Scene ${segment?.index} - Completed`,
+                          onApply: () => onApply(task)
+                        });
+                      }
+                    }}
                   />
                 ))}
               </div>
@@ -260,80 +310,97 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
 
         </div>
 
-        {/* Footer (Input View Only) */}
-        {view === 'INPUT' && (
-          <div className="p-5 pt-4 bg-[#1c1c1d] border-t border-white/5 shrink-0 flex items-center justify-between gap-3 relative z-50">
+        {/* Footer (Input View Stage 2 Only) */}
+        {view === 'INPUT' && isStage2 && (
+          <div className="p-5 pt-4 bg-[#1c1c1d] border-t border-white/[0.02] shrink-0 flex items-center justify-between gap-3 relative z-50">
+            {/* Upload Button (Left) - Only for Product Fix */}
+            {/* Upload Image Button - Show for product fix and custom instructions */}
+            {(isProductFix || currentShortcut?.id === 'custom') && (
+              <div className="relative">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  onMouseEnter={() => isProductFix && setShowAgentSuggestions(true)}
+                  disabled={uploadItems.length >= 6}
+                  className="h-11 w-11 flex items-center justify-center rounded-lg border border-white/10 bg-[#1C1C1D] text-gray-400 hover:text-white hover:bg-white/5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  title="Upload Image"
+                >
+                  <ImageIcon size={20} />
+                </button>
 
-            {/* Upload Button (Left) */}
-            <div className="relative">
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadItems.length >= 6}
-                className={`h-10 w-10 flex items-center justify-center rounded-lg border transition-all duration-300
-                    ${highlightUpload
-                    ? 'bg-[#6A5ACD] border-[#6A5ACD] text-white shadow-[0_0_15px_rgba(106,90,205,0.5)] animate-pulse'
-                    : 'bg-[#1C1C1D] border-white/5 text-gray-400 hover:text-white hover:bg-white/5'
-                  } disabled:opacity-50 disabled:cursor-not-allowed`}
-                title="Upload Image"
-              >
-                <ImageIcon size={18} />
-              </button>
-
-              {/* Product Popup - Positioned relative to Upload Button, OUTSIDE the scroll area */}
-              {isProductPopupOpen && (
-                <div className="absolute bottom-full left-0 mb-2 w-64 bg-[#252130] border border-[#6A5ACD]/40 rounded-lg shadow-xl p-3 z-[100] animate-in fade-in zoom-in-95 duration-200 origin-bottom-left">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] uppercase font-bold text-[#6A5ACD] tracking-wider">Agent Suggestions</span>
-                    <button onClick={() => setIsProductPopupOpen(false)} className="text-gray-500 hover:text-white"><X size={12} /></button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {suggestedImages.map(img => (
-                      <div
-                        key={img.id}
-                        onClick={() => addMockImage(img)}
-                        className="aspect-square rounded overflow-hidden cursor-pointer border border-transparent hover:border-[#6A5ACD] hover:ring-1 hover:ring-[#6A5ACD] relative group"
-                      >
-                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-[#6A5ACD]/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <Plus size={16} className="text-white drop-shadow-md" />
-                        </div>
+                {/* Agent Suggestions Popover - Above the button (for Product Fix only) */}
+                {showAgentSuggestions && isProductFix && (
+                  <div
+                    className="absolute bottom-full left-0 mb-3 bg-[#1C1C1D] border border-[#4E40F3]/30 rounded-2xl shadow-2xl p-5 z-50 w-[320px] animate-in fade-in slide-in-from-bottom-2 duration-200"
+                    onMouseLeave={() => setShowAgentSuggestions(false)}
+                  >
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex flex-col">
+                        <span className="text-[14px] font-bold text-white tracking-wide">AGENT</span>
+                        <span className="text-[14px] font-bold text-white tracking-wide">SUGGESTIONS</span>
                       </div>
-                    ))}
+                      <button
+                        onClick={() => setShowAgentSuggestions(false)}
+                        className="text-gray-500 hover:text-white transition-colors p-1 hover:bg-white/10 rounded-full"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                      {agentSuggestions.map((imageUrl, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => handleApplySuggestion(imageUrl)}
+                          className="aspect-square rounded-xl overflow-hidden bg-black border-2 border-transparent hover:border-[#4E40F3] transition-all cursor-pointer group relative shadow-lg"
+                        >
+                          <img
+                            src={imageUrl}
+                            alt={`Suggestion ${idx + 1}`}
+                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                          />
+                          {/* Hover Overlay */}
+                          <div className="absolute inset-0 bg-[#4E40F3]/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  {/* Arrow Pointer */}
-                  <div className="absolute -bottom-1 left-4 w-2 h-2 bg-[#252130] border-b border-r border-[#6A5ACD]/40 rotate-45"></div>
-                </div>
-              )}
-            </div>
+                )}
 
-            {/* Generate Button (Right) */}
-            <div className="relative group/btn flex-1 max-w-[200px] ml-auto">
-              <button
-                disabled={!isValid}
-                onClick={handleGenerateClick}
-                className={`w-full h-10 rounded-lg font-semibold flex items-center justify-center gap-2 transition-all duration-200
-                   ${isValid
-                    ? 'bg-[#4E40F3] hover:bg-[#3d31c4] text-white shadow-lg shadow-blue-900/30'
-                    : 'bg-[#1C1C1D] text-gray-500 cursor-not-allowed border border-white/5'
-                  }
-                 `}
-              >
-                <Sparkles size={16} />
-                <span>
-                  Generate <span className="opacity-80 font-normal">({cost}c)</span>
-                </span>
-              </button>
+              </div>
+            )}
 
-              {!isValid && (
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 bg-gray-800 text-white text-xs rounded border border-gray-700 opacity-0 group-hover/btn:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50">
-                  {isProductFix ? 'Please upload a product image' : 'Enter a description or upload an image'}
-                </div>
-              )}
-            </div>
+            {/* Generate Button */}
+            <button
+              disabled={!isValid}
+              onClick={handleGenerateClick}
+              className={`${(isProductFix || currentShortcut?.id === 'custom') ? 'flex-1' : 'w-full'} h-11 rounded-lg font-semibold flex items-center justify-center gap-2 transition-all duration-200
+                  ${isValid
+                  ? 'bg-[#4E40F3] hover:bg-[#3d31c4] text-white shadow-lg shadow-blue-900/30'
+                  : 'bg-[#2C2C2E] text-gray-500 cursor-not-allowed border border-white/5'
+                }
+                `}
+            >
+              <Sparkles size={16} />
+              <span>
+                Generate <span className="opacity-80 font-normal">| {cost}</span>
+              </span>
+            </button>
           </div>
         )}
 
       </div>
-    </div>
+
+      {/* Fullscreen Preview */}
+      {
+        fullscreenPreview && (
+          <FullscreenVideoPreview
+            videoUrl={fullscreenPreview.videoUrl}
+            title={fullscreenPreview.title}
+            onClose={() => setFullscreenPreview(null)}
+            onApply={fullscreenPreview.onApply}
+          />
+        )
+      }
+    </div >
   );
 };
