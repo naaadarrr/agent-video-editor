@@ -138,7 +138,7 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
       {/* Outer wrapper for needle + strip */}
       <div
         ref={containerRef}
-        className="relative w-full h-28 group/strip select-none"
+        className="relative w-full h-[80px] group/strip select-none"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}

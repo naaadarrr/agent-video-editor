@@ -43,6 +43,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   const [uploadItems, setUploadItems] = useState<UploadItem[]>([]);
   const [fullscreenPreview, setFullscreenPreview] = useState<{ videoUrl: string; title: string; onApply?: () => void } | null>(null);
   const [showAgentSuggestions, setShowAgentSuggestions] = useState(false);
+  const suggestionsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Sample agent suggestion images
   const agentSuggestions = [
@@ -54,6 +55,8 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   // Refs
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prevSegmentIdRef = useRef<string | null>(null);
+  const uploadButtonRef = useRef<HTMLButtonElement>(null);
+  const [suggestionsPosition, setSuggestionsPosition] = useState<{ top: number; left: number } | null>(null);
 
   // Reset state on open/close or segment change
   useEffect(() => {
@@ -70,15 +73,34 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
       }
     } else {
       prevSegmentIdRef.current = null;
+      // Clear suggestions timeout on close
+      if (suggestionsTimeoutRef.current) {
+        clearTimeout(suggestionsTimeoutRef.current);
+        suggestionsTimeoutRef.current = null;
+      }
       setTimeout(() => {
         setSelectedShortcutId(null);
         setPrompt('');
         setUploadItems([]);
         setFullscreenPreview(null);
         setView('INPUT');
+        setShowAgentSuggestions(false);
       }, 300);
     }
   }, [isOpen, segment?.id, initialView, hasNewResults, onResultViewed]);
+
+  // Update suggestions position when showing
+  useEffect(() => {
+    if (showAgentSuggestions && uploadButtonRef.current) {
+      const rect = uploadButtonRef.current.getBoundingClientRect();
+      setSuggestionsPosition({
+        top: rect.bottom + 8, // 8px = mt-2
+        left: rect.left
+      });
+    } else {
+      setSuggestionsPosition(null);
+    }
+  }, [showAgentSuggestions]);
 
   if (!isOpen || !segment) return null;
 
@@ -280,38 +302,30 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
 
                             <div className="flex gap-2 relative">
                               <button
+                                ref={uploadButtonRef}
                                 onClick={() => fileInputRef.current?.click()}
-                                onMouseEnter={() => isThisProductFix && setShowAgentSuggestions(true)}
+                                onMouseEnter={() => {
+                                  if (isThisProductFix) {
+                                    if (suggestionsTimeoutRef.current) {
+                                      clearTimeout(suggestionsTimeoutRef.current);
+                                      suggestionsTimeoutRef.current = null;
+                                    }
+                                    setShowAgentSuggestions(true);
+                                  }
+                                }}
+                                onMouseLeave={() => {
+                                  if (isThisProductFix) {
+                                    // Delay closing to allow mouse to move to popover
+                                    suggestionsTimeoutRef.current = setTimeout(() => {
+                                      setShowAgentSuggestions(false);
+                                    }, 200);
+                                  }
+                                }}
                                 disabled={uploadItems.length >= 6}
                                 className="w-[80px] h-[80px] flex items-center justify-center rounded-lg border border-dashed border-white/20 hover:border-white/40 hover:bg-white/5 text-gray-400 hover:text-white transition-all"
                               >
                                 <Plus size={24} />
                               </button>
-
-                              {/* Agent Suggestions Popover - Below the button */}
-                              {showAgentSuggestions && isThisProductFix && (
-                                <div
-                                  className="absolute top-full left-0 mt-2 bg-[#1C1C1D] border border-[#4E40F3]/30 rounded-xl shadow-2xl p-4 w-[280px] animate-in fade-in slide-in-from-top-2 duration-200"
-                                  style={{ zIndex: 9999 }}
-                                  onMouseLeave={() => setShowAgentSuggestions(false)}
-                                >
-                                  <div className="flex items-center justify-between mb-3">
-                                    <span className="text-xs font-bold text-white tracking-wide">SUGGESTIONS</span>
-                                    <button onClick={() => setShowAgentSuggestions(false)}><X size={14} className="text-gray-500" /></button>
-                                  </div>
-                                  <div className="grid grid-cols-3 gap-2">
-                                    {agentSuggestions.map((imageUrl, idx) => (
-                                      <button
-                                        key={idx}
-                                        onClick={() => handleApplySuggestion(imageUrl)}
-                                        className="aspect-square rounded-lg overflow-hidden border border-transparent hover:border-[#4E40F3]"
-                                      >
-                                        <img src={imageUrl} className="w-full h-full object-cover" />
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
                             </div>
                           </div>
                         )}
@@ -402,6 +416,45 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
           />
         )
       }
+
+      {/* Agent Suggestions Popover - Rendered outside modal container for proper z-index */}
+      {showAgentSuggestions && selectedShortcutId === 'product_appearance' && suggestionsPosition && (
+        <div
+          className="fixed bg-[#1C1C1D] border border-[#4E40F3]/30 rounded-xl shadow-2xl p-4 w-[280px] animate-in fade-in slide-in-from-top-2 duration-200 z-[100]"
+          style={{
+            top: `${suggestionsPosition.top}px`,
+            left: `${suggestionsPosition.left}px`
+          }}
+          onMouseEnter={() => {
+            if (suggestionsTimeoutRef.current) {
+              clearTimeout(suggestionsTimeoutRef.current);
+              suggestionsTimeoutRef.current = null;
+            }
+          }}
+          onMouseLeave={() => {
+            if (suggestionsTimeoutRef.current) {
+              clearTimeout(suggestionsTimeoutRef.current);
+            }
+            setShowAgentSuggestions(false);
+          }}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold text-white tracking-wide">SUGGESTIONS</span>
+            <button onClick={() => setShowAgentSuggestions(false)}><X size={14} className="text-gray-500" /></button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {agentSuggestions.map((imageUrl, idx) => (
+              <button
+                key={idx}
+                onClick={() => handleApplySuggestion(imageUrl)}
+                className="aspect-square rounded-lg overflow-hidden border border-transparent hover:border-[#4E40F3]"
+              >
+                <img src={imageUrl} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div >
   );
 };
