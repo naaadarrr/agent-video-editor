@@ -102,21 +102,23 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   };
 
   const handleShortcutSelect = (shortcut: typeof REMAKE_SHORTCUTS[0]) => {
-    setSelectedShortcutId(shortcut.id);
-    setPrompt(shortcut.defaultPrompt);
-  };
-
-  const handleBackToOptions = () => {
-    setSelectedShortcutId(null);
-    setPrompt('');
-    setUploadItems([]);
+    if (selectedShortcutId === shortcut.id) {
+      // Toggle off if clicking same
+      setSelectedShortcutId(null);
+      setPrompt('');
+      setUploadItems([]);
+    } else {
+      setSelectedShortcutId(shortcut.id);
+      setPrompt(''); // Empty so placeholder shows
+      setUploadItems([]); // Clear uploads when switching
+    }
   };
 
   const handleGenerateClick = () => {
     const images = uploadItems.map(i => i.previewUrl);
     onGenerate(prompt, images);
     setView('RESULTS');
-    
+
     // Clear "new" status when switching to RESULTS view
     if (segment?.id && hasNewResults) {
       onResultViewed && onResultViewed(segment.id);
@@ -159,35 +161,23 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
     }
   }
 
-  // Stage determination
-  const isStage1 = !selectedShortcutId; // No selection yet
-  const isStage2 = !!selectedShortcutId; // Something selected
-
   return (
     <div className="fixed top-[80px] right-6 bottom-[224px] z-50 animate-in slide-in-from-right-4 fade-in duration-300 flex flex-col">
       {/* Fixed Width & Responsive Height Container */}
       <div
-        className="w-[316px] h-full bg-[#1c1c1d] border border-white/5 rounded-2xl overflow-hidden flex flex-col shadow-2xl shadow-black/50 transition-all duration-500 ease-in-out relative group/scrollbar"
+        className="w-[316px] h-full bg-[#151516] border border-white/5 rounded-2xl overflow-hidden flex flex-col shadow-2xl shadow-black/50 transition-all duration-500 ease-in-out relative group/scrollbar"
       >
 
         {/* 1. Header */}
-        <div className="px-5 py-4 border-b border-white/[0.02] flex items-center justify-between bg-[#1c1c1d] shrink-0">
+        <div className="px-5 py-4 border-b border-white/[0.02] flex items-center justify-between bg-[#151516] shrink-0">
           <div className="flex items-center gap-2">
             {view === 'RESULTS' && (
               <button onClick={() => setView('INPUT')} className="mr-2 text-gray-500 hover:text-white">
                 <ArrowLeft size={16} />
               </button>
             )}
-            {/* Back button for Stage 2 */}
-            {view === 'INPUT' && isStage2 && (
-              <button onClick={handleBackToOptions} className="mr-2 text-gray-500 hover:text-white">
-                <ArrowLeft size={16} />
-              </button>
-            )}
             <span className="font-semibold text-white">
-              {view === 'INPUT'
-                ? (isStage2 ? currentShortcut?.label : 'Remake')
-                : `Remake Results: Scene ${segment?.index}`}
+              {view === 'INPUT' ? 'Remake' : `Remake Results: Scene ${segment?.index}`}
             </span>
           </div>
 
@@ -223,179 +213,168 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
 
           {/* VIEW: INPUT */}
           {view === 'INPUT' && (
-            <>
-              {/* STAGE 1: Option List */}
-              {isStage1 && (
-                <div className="space-y-2 animate-in fade-in slide-in-from-right-8 duration-300">
-                  {REMAKE_SHORTCUTS.map(shortcut => (
+            <div className="space-y-2 animate-in fade-in slide-in-from-right-8 duration-300 pb-4">
+              {REMAKE_SHORTCUTS.map(shortcut => {
+                const isSelected = selectedShortcutId === shortcut.id;
+                const isThisProductFix = shortcut.id === 'product_appearance';
+                const isThisCustom = shortcut.id === 'custom';
+
+                return (
+                  <div
+                    key={shortcut.id}
+                    className={`rounded-xl border transition-all duration-300 overflow-hidden
+                      ${isSelected
+                        ? 'bg-[#252526] border-white/10'
+                        : 'bg-[#1C1C1D] border-white/5 hover:border-white/10'
+                      }`}
+                  >
+                    {/* Accordion Header */}
                     <button
-                      key={shortcut.id}
                       onClick={() => handleShortcutSelect(shortcut)}
-                      className="w-full text-left p-3 rounded-xl border border-white/10 bg-[#080808] hover:bg-[#2C2C2E] hover:border-[#4E40F3]/60 hover:shadow-lg hover:shadow-[#4E40F3]/10 transition-all cursor-pointer group"
+                      className="w-full text-left p-3 flex items-center justify-between cursor-pointer"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-gray-200 group-hover:text-white transition-colors">
-                          {shortcut.label}
-                        </span>
-                        <ChevronRight size={18} className="text-gray-500 transition-transform group-hover:translate-x-1" />
-                      </div>
+                      <span className={`text-sm font-normal transition-colors ${isSelected ? 'text-white' : 'text-gray-400 group-hover:text-gray-200'}`}>
+                        {shortcut.label}
+                      </span>
                     </button>
-                  ))}
-                </div>
-              )}
 
-              {/* STAGE 2: Input Field */}
-              {isStage2 && (
-                <div className="space-y-4 animate-in fade-in slide-in-from-right-8 duration-300">
-                  {/* Hint Text (e.g. for Product Fix) - Plain text style */}
-                  {currentShortcut?.hint && (
-                    <p className="text-xs text-gray-400">
-                      {currentShortcut.hint}
-                    </p>
-                  )}
+                    {/* Accordion Content */}
+                    {isSelected && (
+                      <div className="px-3 pb-3 pt-0 animate-in slide-in-from-top-2 fade-in duration-200">
+                        {/* Hint */}
+                        {shortcut.hint && (
+                          <p className="text-xs text-gray-500 mb-3">
+                            {shortcut.hint}
+                          </p>
+                        )}
 
-                  {/* Input Container (Wraps Images + Textarea) */}
-                  <div className="w-full bg-[#0F0F0F] border border-white/10 rounded-lg p-4 min-h-[200px] focus-within:border-[#4E40F3] transition-colors flex flex-col">
-                    {/* Image Preview Grid (Inside Input) */}
-                    {uploadItems.length > 0 && (
-                      <div className="grid grid-cols-6 gap-2 mb-3">
-                        {uploadItems.map((item, idx) => (
-                          <div key={item.id} className="aspect-square relative group rounded-md overflow-hidden bg-black border border-white/10">
-                            <img src={item.previewUrl} alt="preview" className="w-full h-full object-cover" />
-                            <button
-                              onClick={() => removeItem(idx)}
-                              className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                            >
-                              <Trash2 size={12} className="text-white" />
-                            </button>
+                        {/* Text Input (Rendered FIRST) */}
+                        {(shortcut.placeholder || isThisCustom || ['replace_text', 'remove_elements'].includes(shortcut.id)) && (
+                          <textarea
+                            autoFocus
+                            value={prompt}
+                            onChange={(e) => setPrompt(e.target.value)}
+                            placeholder={shortcut.placeholder || "Enter details..."}
+                            className="w-full bg-[#111] border border-white/10 rounded-lg p-3 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#4E40F3] resize-none h-20 mb-3"
+                          />
+                        )}
+
+                        {/* Image Upload for Product Fix (Rendered SECOND) */}
+                        {(isThisProductFix || isThisCustom) && (
+                          <div className="space-y-2">
+                            {uploadItems.length > 0 && (
+                              <div className="grid grid-cols-4 gap-2">
+                                {uploadItems.map((item, idx) => (
+                                  <div key={item.id} className="aspect-square relative group rounded-md overflow-hidden bg-black border border-white/10">
+                                    <img src={item.previewUrl} alt="preview" className="w-full h-full object-cover" />
+                                    <button
+                                      onClick={() => removeItem(idx)}
+                                      className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                    >
+                                      <Trash2 size={12} className="text-white" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex gap-2 relative">
+                              <button
+                                onClick={() => fileInputRef.current?.click()}
+                                onMouseEnter={() => isThisProductFix && setShowAgentSuggestions(true)}
+                                disabled={uploadItems.length >= 6}
+                                className="w-[80px] h-[80px] flex items-center justify-center rounded-lg border border-dashed border-white/20 hover:border-white/40 hover:bg-white/5 text-gray-400 hover:text-white transition-all"
+                              >
+                                <Plus size={24} />
+                              </button>
+
+                              {/* Agent Suggestions Popover - Below the button */}
+                              {showAgentSuggestions && isThisProductFix && (
+                                <div
+                                  className="absolute top-full left-0 mt-2 bg-[#1C1C1D] border border-[#4E40F3]/30 rounded-xl shadow-2xl p-4 w-[280px] animate-in fade-in slide-in-from-top-2 duration-200"
+                                  style={{ zIndex: 9999 }}
+                                  onMouseLeave={() => setShowAgentSuggestions(false)}
+                                >
+                                  <div className="flex items-center justify-between mb-3">
+                                    <span className="text-xs font-bold text-white tracking-wide">SUGGESTIONS</span>
+                                    <button onClick={() => setShowAgentSuggestions(false)}><X size={14} className="text-gray-500" /></button>
+                                  </div>
+                                  <div className="grid grid-cols-3 gap-2">
+                                    {agentSuggestions.map((imageUrl, idx) => (
+                                      <button
+                                        key={idx}
+                                        onClick={() => handleApplySuggestion(imageUrl)}
+                                        className="aspect-square rounded-lg overflow-hidden border border-transparent hover:border-[#4E40F3]"
+                                      >
+                                        <img src={imageUrl} className="w-full h-full object-cover" />
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        ))}
+                        )}
                       </div>
                     )}
-
-                    {/* Textarea Input */}
-                    <textarea
-                      autoFocus
-                      value={prompt}
-                      onChange={(e) => setPrompt(e.target.value)}
-                      placeholder={currentShortcut?.placeholder || "Describe your changes..."}
-                      className="w-full bg-transparent border-none p-0 text-sm text-white placeholder-gray-500 focus:ring-0 resize-none flex-1 focus:outline-none"
-                    />
                   </div>
+                );
+              })}
 
-                  {/* Hidden file input */}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleFileUpload}
-                  />
-                </div>
-              )}
-            </>
+              {/* Hidden file input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*"
+                className="hidden"
+                onChange={handleFileUpload}
+              />
+            </div>
           )}
 
           {/* VIEW: RESULTS */}
           {view === 'RESULTS' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-300">
-              <div className="grid grid-cols-2 gap-4 pb-4">
+            <div className="space-y-4 animate-in fade-in slide-in-from-right-8 duration-300">
+              <VideoResultCard
+                isOriginal={true}
+                originalSegment={segment}
+                onCardClick={() => setFullscreenPreview({
+                  videoUrl: segment?.videoUrl || '/videos/previewvideo.mp4',
+                  title: `Scene ${segment?.index} - Original`
+                })}
+              />
+
+              {tasks.map(task => (
                 <VideoResultCard
-                  isOriginal={true}
-                  originalSegment={segment}
-                  onCardClick={() => setFullscreenPreview({
-                    videoUrl: segment?.videoUrl || '/videos/previewvideo.mp4',
-                    title: `Scene ${segment?.index} - Original`
-                  })}
+                  key={task.id}
+                  task={task}
+                  onApply={() => onApply(task)}
+                  onViewed={() => onResultViewed && onResultViewed(task.id)}
+                  onCardClick={() => {
+                    if (task.status === 'completed') {
+                      setFullscreenPreview({
+                        videoUrl: task.videoUrl || '/videos/previewvideo.mp4',
+                        title: `Scene ${segment?.index} - Completed`,
+                        onApply: () => onApply(task)
+                      });
+                    }
+                  }}
                 />
-                {tasks.map(task => (
-                  <VideoResultCard
-                    key={task.id}
-                    task={task}
-                    onApply={() => onApply(task)}
-                    onViewed={() => onResultViewed && onResultViewed(task.id)}
-                    onCardClick={() => {
-                      if (task.status === 'completed') {
-                        setFullscreenPreview({
-                          videoUrl: task.videoUrl || '/videos/previewvideo.mp4',
-                          title: `Scene ${segment?.index} - Completed`,
-                          onApply: () => onApply(task)
-                        });
-                      }
-                    }}
-                  />
-                ))}
-              </div>
+              ))}
             </div>
           )}
 
         </div>
 
-        {/* Footer (Input View Stage 2 Only) */}
-        {view === 'INPUT' && isStage2 && (
-          <div className="p-5 pt-4 bg-[#1c1c1d] border-t border-white/[0.02] shrink-0 flex items-center justify-between gap-3 relative z-50">
-            {/* Upload Button (Left) - Only for Product Fix */}
-            {/* Upload Image Button - Show for product fix and custom instructions */}
-            {(isProductFix || currentShortcut?.id === 'custom') && (
-              <div className="relative">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  onMouseEnter={() => isProductFix && setShowAgentSuggestions(true)}
-                  disabled={uploadItems.length >= 6}
-                  className="h-11 w-11 flex items-center justify-center rounded-lg border border-white/10 bg-[#1C1C1D] text-gray-400 hover:text-white hover:bg-white/5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  title="Upload Image"
-                >
-                  <ImageIcon size={20} />
-                </button>
-
-                {/* Agent Suggestions Popover - Above the button (for Product Fix only) */}
-                {showAgentSuggestions && isProductFix && (
-                  <div
-                    className="absolute bottom-full left-0 mb-3 bg-[#1C1C1D] border border-[#4E40F3]/30 rounded-2xl shadow-2xl p-5 z-50 w-[320px] animate-in fade-in slide-in-from-bottom-2 duration-200"
-                    onMouseLeave={() => setShowAgentSuggestions(false)}
-                  >
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex flex-col">
-                        <span className="text-[14px] font-bold text-white tracking-wide">AGENT</span>
-                        <span className="text-[14px] font-bold text-white tracking-wide">SUGGESTIONS</span>
-                      </div>
-                      <button
-                        onClick={() => setShowAgentSuggestions(false)}
-                        className="text-gray-500 hover:text-white transition-colors p-1 hover:bg-white/10 rounded-full"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-3">
-                      {agentSuggestions.map((imageUrl, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => handleApplySuggestion(imageUrl)}
-                          className="aspect-square rounded-xl overflow-hidden bg-black border-2 border-transparent hover:border-[#4E40F3] transition-all cursor-pointer group relative shadow-lg"
-                        >
-                          <img
-                            src={imageUrl}
-                            alt={`Suggestion ${idx + 1}`}
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                          />
-                          {/* Hover Overlay */}
-                          <div className="absolute inset-0 bg-[#4E40F3]/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              </div>
-            )}
-
+        {/* Footer (Always visible in INPUT view) */}
+        {view === 'INPUT' && (
+          <div className="p-5 pt-4 bg-[#151516] border-t border-white/[0.02] shrink-0 flex items-center justify-between gap-3 relative z-50">
             {/* Generate Button */}
             <button
               disabled={!isValid}
               onClick={handleGenerateClick}
-              className={`${(isProductFix || currentShortcut?.id === 'custom') ? 'flex-1' : 'w-full'} h-11 rounded-lg font-semibold flex items-center justify-center gap-2 transition-all duration-200
+              className={`w-full h-11 rounded-lg font-semibold flex items-center justify-center gap-2 transition-all duration-200
                   ${isValid
                   ? 'bg-[#4E40F3] hover:bg-[#3d31c4] text-white shadow-lg shadow-blue-900/30'
                   : 'bg-[#2C2C2E] text-gray-500 cursor-not-allowed border border-white/5'

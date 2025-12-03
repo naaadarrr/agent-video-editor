@@ -15,6 +15,8 @@ interface SegmentStripProps {
   isPlaying: boolean;
   onTogglePlay: () => void;
   newlyModifiedSegments: Set<string>;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }
 
 export const SegmentStrip: React.FC<SegmentStripProps> = ({
@@ -27,7 +29,9 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
   generatingSegmentId,
   isPlaying,
   onTogglePlay,
-  newlyModifiedSegments
+  newlyModifiedSegments,
+  onDragStart,
+  onDragEnd
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -35,6 +39,7 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
 
   // --- Hover Guide Logic ---
   const [hoverPosition, setHoverPosition] = useState<number | null>(null);
+  const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (containerRef.current) {
@@ -75,6 +80,7 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
     // 3. If MouseUp happens without move, it's a click.
 
     setIsDragging(true);
+    onDragStart?.();
     // updateTimeFromMouse(e); // Don't seek immediately on down to avoid "jump"
 
     const handleWindowMouseMove = (we: MouseEvent) => {
@@ -83,6 +89,7 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
 
     const handleWindowMouseUp = () => {
       setIsDragging(false);
+      onDragEnd?.();
       window.removeEventListener('mousemove', handleWindowMouseMove);
       window.removeEventListener('mouseup', handleWindowMouseUp);
     };
@@ -112,9 +119,9 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
   };
 
   return (
-    <div className="w-[90%] mx-auto bg-[#1C1C1D] rounded-xl px-4 pt-2 pb-4 flex flex-col relative select-none mt-auto mb-6 shadow-2xl border border-white/5">
+    <div className="w-[90%] mx-auto bg-[#1C1C1D] rounded-xl px-4 pt-2 pb-4 flex flex-col relative select-none mt-auto mb-6 shadow-2xl">
 
-      <div className="flex items-center justify-center gap-4 mb-1 px-1 pb-3 border-b border-white/5">
+      <div className="flex items-center justify-center gap-4 mb-1 px-1 pb-3">
         {/* Play/Pause Button */}
         <button
           className="p-2 text-white hover:text-[#4E40F3] transition-colors rounded-full hover:bg-white/5"
@@ -125,11 +132,6 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
         >
           {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
         </button>
-
-        {/* Time Display */}
-        <div className="text-xs text-white/50 px-2 py-1 tabular-nums" style={{ fontFamily: 'Inter, sans-serif' }}>
-          <span className="text-white">{formatTimeCode(currentTime)}</span> / {formatTimeCode(TOTAL_DURATION)}
-        </div>
       </div>
 
 
@@ -143,33 +145,9 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
         style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
       >
 
-        {/* Ruler / Ticks - Facing Down */}
-        <div className="absolute top-0 inset-x-0 h-6 pointer-events-none select-none">
-          {Array.from({ length: Math.ceil(TOTAL_DURATION) + 1 }).map((_, i) => {
-            const isMajor = i % 5 === 0;
-            const pct = (i / TOTAL_DURATION) * 100;
-            if (pct > 100) return null;
-            const isLastTick = i === Math.ceil(TOTAL_DURATION);
 
-            return (
-              <div
-                key={i}
-                className={`absolute top-0 flex items-center gap-1 ${i === 0 ? '' : isLastTick ? 'right-0' : 'transform -translate-x-1/2'}`}
-                style={isLastTick ? {} : { left: `${pct}%` }}
-              >
-                {/* Tick Mark - Hanging down from top */}
-                <div className={`w-[1px] ${isMajor ? 'h-3 bg-white/50' : 'h-1.5 bg-white/20'}`} />
 
-                {/* Time Label (Only for major ticks) - Right of tick, vertically centered */}
-                {isMajor && (
-                  <span className="text-[10px] text-gray-500 font-medium leading-none ml-1" style={{ fontFamily: 'Inter, sans-serif' }}>
-                    {formatTimeCode(i).slice(0, 5)}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {/* Timeline ruler removed as per requirement */}
 
         {/* Hover Guide Line (Yellow) - Aligned with ticks */}
         {hoverPosition !== null && !isDragging && !isSplicing && (
@@ -179,8 +157,10 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
           />
         )}
 
+
+
         {/* SEGMENTS CONTAINER (Fit Width) */}
-        <div className="absolute top-6 inset-x-0 bottom-0 rounded-lg overflow-hidden">
+        <div className="absolute top-0 inset-x-0 bottom-0 rounded-lg overflow-hidden">
 
           {/* Loading Overlay */}
           {isSplicing && (
@@ -205,19 +185,45 @@ export const SegmentStrip: React.FC<SegmentStripProps> = ({
             {segments.map((segment) => {
               const duration = segment.endTime - segment.startTime;
               const widthPct = (duration / TOTAL_DURATION) * 100;
+              const isNew = newlyModifiedSegments.has(segment.id);
+              const segmentDuration = (segment.endTime - segment.startTime).toFixed(1);
 
               return (
-                <SegmentCard
+                <div
                   key={segment.id}
-                  segment={segment}
-                  widthPercentage={widthPct}
-                  isActive={segment.id === activeSegmentId}
-                  isGenerating={segment.id === generatingSegmentId}
-                  isNew={newlyModifiedSegments.has(segment.id)}
-                  isSplicing={isSplicing}
-                  onClick={(relativePos) => onSegmentClick(segment, relativePos)}
-                  onNewClick={() => onSegmentClick(segment, 0)}
-                />
+                  className="relative h-full border-r border-[#1a1a1a] overflow-hidden group/segment transition-all duration-200"
+                  style={{ width: `${widthPct}%` }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const relativePos = x / rect.width;
+                    onSegmentClick(segment, relativePos);
+                  }}
+                  onMouseEnter={() => setHoveredSegmentId(segment.id)}
+                  onMouseLeave={() => setHoveredSegmentId(null)}
+                >
+                  {/* Thumbnail Background */}
+                  <div
+                    className="absolute inset-0 bg-cover bg-center"
+                    style={{ backgroundImage: `url(${segment.thumbnail})` }}
+                  />
+
+                  {/* Active Overlay */}
+                  <div className={`absolute inset-0 transition-colors duration-200 ${segment.id === activeSegmentId ? 'bg-transparent ring-2 ring-inset ring-[#4E40F3]' : 'bg-black/20 group-hover/segment:bg-black/0'}`} />
+
+                  {/* Red Dot for New Segments (Top Left) */}
+                  {isNew && (
+                    <div className="absolute top-2 left-2 w-2 h-2 bg-red-500 rounded-full shadow-sm z-10" />
+                  )}
+
+                  {/* Duration on Hover (Top Right) */}
+                  {hoveredSegmentId === segment.id && (
+                    <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm px-1.5 py-0.5 rounded text-[10px] font-medium text-white z-10 animate-in fade-in duration-200">
+                      {segmentDuration}s
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>

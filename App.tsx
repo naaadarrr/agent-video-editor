@@ -143,6 +143,55 @@ const App: React.FC = () => {
     };
   }, [isPlaying, remakeModal.isOpen, segments]);
 
+  // Auto-collapse modal when video starts playing
+  // Auto-expand modal when video is paused or reaches the end
+  useEffect(() => {
+    // Compute active segment based on currentTime
+    const activeSegment = segments.find(s => currentTime >= s.startTime && currentTime < s.endTime);
+    const activeSegmentId = activeSegment?.id || null;
+
+    if (isPlaying && remakeModal.isOpen) {
+      // Video started playing - auto-collapse modal
+      setRemakeModal(prev => ({ ...prev, autoClosed: true }));
+    } else if (!isPlaying && !isDraggingRef.current && activeSegmentId) {
+      // Video paused/stopped and NOT dragging - auto-expand modal to show active segment
+      // Always open the modal when paused, even if it's the same segment
+      setRemakeModal({
+        isOpen: true,
+        segmentId: activeSegmentId,
+        autoClosed: false,
+        initialView: 'INPUT'
+      });
+    }
+  }, [isPlaying, currentTime, segments]);
+
+  // Ref to track dragging state to avoid dependency loops or stale closures in the effect above if we used state
+  const isDraggingRef = useRef(false);
+
+  const handleDragStart = () => {
+    isDraggingRef.current = true;
+    if (remakeModal.isOpen) {
+      setRemakeModal(prev => ({ ...prev, autoClosed: true }));
+    }
+  };
+
+  const handleDragEnd = () => {
+    isDraggingRef.current = false;
+    // Compute active segment at drag end time
+    const activeSegment = segments.find(s => currentTime >= s.startTime && currentTime < s.endTime);
+    const activeSegmentId = activeSegment?.id || null;
+
+    // If paused and there's an active segment, expand modal
+    if (!isPlaying && activeSegmentId) {
+      setRemakeModal({
+        isOpen: true,
+        segmentId: activeSegmentId,
+        autoClosed: false,
+        initialView: 'INPUT'
+      });
+    }
+  };
+
   // --- 3. Segment Normalization ---
   const normalizeSegments = () => {
     setSegments(prev => {
@@ -306,7 +355,7 @@ const App: React.FC = () => {
     // Check if this segment has any tasks (especially processing or completed ones)
     const segmentTasks = remakeTasks[segment.id] || [];
     const hasTasks = segmentTasks.length > 0;
-    
+
     // If segment has tasks, open RESULTS view; otherwise open INPUT view
     const initialView: 'INPUT' | 'RESULTS' = hasTasks ? 'RESULTS' : 'INPUT';
 
@@ -411,11 +460,11 @@ const App: React.FC = () => {
           </div>
 
           {/* Remake Modal - Positioned Absolute Relative to Main Content Area */}
-          {/* This allows it to scale with the video container area */}
+          {/* Auto-collapse when playing, auto-expand when paused/ended */}
           <div className="absolute top-8 bottom-8 right-6 z-50 flex flex-col justify-center pointer-events-none">
             <div className="pointer-events-auto h-full">
               <RemakeModal
-                isOpen={remakeModal.isOpen && !isPlaying}
+                isOpen={remakeModal.isOpen && !remakeModal.autoClosed}
                 onClose={() => setRemakeModal(prev => ({ ...prev, isOpen: false }))}
                 segment={segments.find(s => s.id === remakeModal.segmentId) || null}
                 onGenerate={handleGenerateRemake}
@@ -446,22 +495,17 @@ const App: React.FC = () => {
       <SegmentStrip
         segments={segments}
         currentTime={currentTime}
+        totalDuration={TOTAL_DURATION}
         onSeek={handleSeek}
         splicingProgress={splicingProgress}
+        onSegmentClick={handleSegmentClick}
         activeSegmentId={activeSegmentId}
-        onSegmentClick={(segment, relativePosition) => {
-          handleSegmentClick(segment);
-          // Calculate precise time based on click position within segment
-          const segmentDuration = segment.endTime - segment.startTime;
-          const clickTime = segment.startTime + (relativePosition * segmentDuration);
-          setCurrentTime(clickTime);
-        }}
-        generatingSegmentId={applyingSegmentId} // Now mapped to applying state
         newlyModifiedSegments={newlyModifiedSegments}
         isPlaying={isPlaying}
         onTogglePlay={() => setIsPlaying(!isPlaying)}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
       />
-
     </div>
   );
 };

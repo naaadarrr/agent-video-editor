@@ -27,7 +27,7 @@ const generateRawSegments = (): { segments: Segment[], totalDuration: number } =
   // Generate exactly 10 segments with varying durations (1.5s to 4s) to total 25s
   const durations = [2.0, 2.5, 1.8, 3.2, 2.2, 2.8, 1.5, 3.5, 2.3, 2.7]; // Varying durations
   let totalGenerated = 0;
-  
+
   // Adjust durations to sum exactly to TOTAL_DURATION
   const sum = durations.reduce((a, b) => a + b, 0);
   const scale = TOTAL_DURATION / sum;
@@ -70,40 +70,40 @@ export interface RemakeShortcut {
 export const REMAKE_SHORTCUTS: RemakeShortcut[] = [
   {
     id: 'product_appearance',
-    label: 'Fix Product Appearance',
+    label: 'The product appearance in this shot does not match the real product',
     defaultPrompt: 'The product appearance in this shot does not match the real product',
     hint: 'Please provide 1–6 reference images of your product.'
   },
   {
     id: 'fix_hand',
-    label: 'Fix Hand Errors',
+    label: 'Fix hand errors in the video',
     defaultPrompt: 'Fix hand errors in the video'
   },
   {
     id: 'remove_text',
-    label: 'Remove Subtitles/Text',
+    label: 'Remove abnormal subtitles/text in the frame',
     defaultPrompt: 'Remove abnormal subtitles/text in the frame'
   },
   {
     id: 'replace_text',
-    label: 'Replace Text',
+    label: 'Replace abnormal text with my specified text:',
     defaultPrompt: 'Replace abnormal text with my specified text:',
     placeholder: 'Enter the corrected text'
   },
   {
     id: 'remove_elements',
-    label: 'Remove Elements',
+    label: 'Remove the specified elements in the frame:',
     defaultPrompt: 'Remove the specified elements in the frame:',
     placeholder: 'Enter the elements you want to remove'
   },
   {
     id: 'remove_border',
-    label: 'Remove Borders',
+    label: 'Remove extra white/black/blue borders',
     defaultPrompt: 'Remove extra white/black/blue borders'
   },
   {
     id: 'custom',
-    label: 'Custom Instruction',
+    label: 'Custom instruction',
     defaultPrompt: '',
     placeholder: 'Describe the modification you want. Currently supports image-level edits only, not audio or duration changes.'
   }
