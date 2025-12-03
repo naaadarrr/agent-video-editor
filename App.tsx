@@ -386,6 +386,98 @@ const App: React.FC = () => {
     }));
   };
 
+  // --- Pseudo Progress Simulation ---
+  useEffect(() => {
+    const intervals: NodeJS.Timeout[] = [];
+    const completionTimeouts: NodeJS.Timeout[] = [];
+
+    // Find all processing tasks
+    Object.values(remakeTasks).flat().forEach((task: RemakeTask) => {
+      if (task.status === 'processing' && task.progress < 99) {
+        const interval = setInterval(() => {
+          setRemakeTasks(prev => {
+            const segmentTasks = prev[task.segmentId] || [];
+            const updatedTasks = segmentTasks.map(t => {
+              if (t.id === task.id && t.status === 'processing') {
+                const currentProgress = t.progress;
+                let increment = 0;
+
+                // Stage-based progress speed
+                if (currentProgress < 30) {
+                  // Stage 1: 0-30% - Generating Image (faster)
+                  increment = 2.0;
+                } else if (currentProgress < 90) {
+                  // Stage 2: 30-90% - Image to Video (medium)
+                  increment = 1.0;
+                } else if (currentProgress < 99) {
+                  // Stage 3: 90-99% - Post Processing (slower)
+                  increment = 0.5;
+                } else {
+                  // Stop at 99%, wait for actual completion
+                  return t;
+                }
+
+                const newProgress = Math.min(currentProgress + increment, 99);
+
+                // If reached 99%, schedule completion after 3-5 seconds
+                if (newProgress >= 99 && currentProgress < 99) {
+                  const completionDelay = 3000 + Math.random() * 2000; // 3-5 seconds
+                  const timeout = setTimeout(() => {
+                    setRemakeTasks(prevTasks => {
+                      const tasks = prevTasks[task.segmentId] || [];
+                      const completedTasks = tasks.map(completingTask => {
+                        if (completingTask.id === task.id) {
+                          return {
+                            ...completingTask,
+                            status: 'completed' as const,
+                            progress: 100,
+                            videoUrl: `https://picsum.photos/seed/${task.id}/300/533` // Mock video URL
+                          };
+                        }
+                        return completingTask;
+                      });
+
+                      // Mark segment as newly modified
+                      setNewlyModifiedSegments(prevSet => {
+                        const newSet = new Set(prevSet);
+                        newSet.add(task.segmentId);
+                        return newSet;
+                      });
+
+                      return {
+                        ...prevTasks,
+                        [task.segmentId]: completedTasks
+                      };
+                    });
+                  }, completionDelay);
+
+                  completionTimeouts.push(timeout);
+                }
+
+                return { ...t, progress: newProgress };
+              }
+              return t;
+            });
+
+            return {
+              ...prev,
+              [task.segmentId]: updatedTasks
+            };
+          });
+        }, 1000); // Update every second
+
+        intervals.push(interval);
+      }
+    });
+
+    // Cleanup intervals and timeouts
+    return () => {
+      intervals.forEach(interval => clearInterval(interval));
+      completionTimeouts.forEach(timeout => clearTimeout(timeout));
+    };
+  }, [remakeTasks]);
+
+
   const handleApplyResult = (task: RemakeTask) => {
     // 1. Set applying state
     setApplyingSegmentId(task.segmentId);

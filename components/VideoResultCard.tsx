@@ -93,12 +93,29 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
                             </div>
                         </>
                     ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center">
+                        <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#1C1C1D]">
                             {isProcessing && (
-                                <>
-                                    <Loader2 size={24} className="text-purple-500 animate-spin mb-2" />
-                                    <span className="text-xs text-gray-400">Generating... {task.progress}%</span>
-                                </>
+                                <div className="flex flex-col items-center w-full gap-4">
+                                    {/* Big Percentage Number */}
+                                    <span className="text-4xl font-bold text-[#4E40F3] font-mono">
+                                        {Math.round(task.progress)}%
+                                    </span>
+
+                                    {/* Progress Bar - Gradient matching initial loading */}
+                                    <div className="w-full max-w-[200px] h-1.5 bg-white/10 rounded-full overflow-hidden">
+                                        <div
+                                            className="h-full bg-gradient-to-r from-[#FF0080] via-[#7928CA] to-[#4E40F3] transition-all duration-300"
+                                            style={{ width: `${task.progress}%` }}
+                                        />
+                                    </div>
+
+                                    {/* Auxiliary Text - Dynamic based on progress */}
+                                    <span className="text-xs text-gray-500 uppercase tracking-wider">
+                                        {task.progress < 30 ? 'Generating Image' :
+                                            task.progress < 90 ? 'Image to Video' :
+                                                'Post Processing'}
+                                    </span>
+                                </div>
                             )}
                             {isFailed && (
                                 <>
