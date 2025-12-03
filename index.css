@@ -89,3 +89,13 @@ body {
 .group-scrollbar:hover .custom-scrollbar {
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
+
+/* Shimmer light effect for remake text - text color gradient sweep */
+@keyframes shimmer-text {
+    0% {
+        background-position: -100% 50%;
+    }
+    100% {
+        background-position: 200% 50%;
+    }
+}

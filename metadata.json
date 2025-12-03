@@ -1,5 +1,5 @@
 {
   "name": "Remake Studio Pro",
-  "description": "High-fidelity video editor prototype with intelligent scene detection and generative remake capabilities.",
+  "description": "High-fidelity video editor prototype with intelligent shot detection and generative remake capabilities.",
   "requestFramePermissions": []
 }

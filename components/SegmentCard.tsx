@@ -58,7 +58,7 @@ export const SegmentCard: React.FC<SegmentCardProps> = ({
       {/* Thumbnail Layer */}
       <img
         src={segment.thumbnail}
-        alt={`Scene ${segment.index}`}
+        alt={`Shot ${segment.index}`}
         className={`w-full h-full object-cover transition-opacity duration-300 pointer-events-none select-none ${isActive ? 'opacity-100' : 'opacity-60 group-hover:opacity-90'}`}
         draggable={false}
       />

@@ -22,7 +22,8 @@ const App: React.FC = () => {
   // Toast State
   const [toast, setToast] = useState<{ message: string; visible: boolean }>({ message: '', visible: false });
 
-  // Modal State Logic
+  // Modal State Logic - Store view state for each segment
+  const [segmentViewStates, setSegmentViewStates] = useState<Record<string, 'INPUT' | 'RESULTS'>>({});
   const [remakeModal, setRemakeModal] = useState<RemakeModalState & { initialView?: 'INPUT' | 'RESULTS' }>({
     isOpen: false,
     segmentId: null,
@@ -155,15 +156,20 @@ const App: React.FC = () => {
       setRemakeModal(prev => ({ ...prev, autoClosed: true }));
     } else if (!isPlaying && !isDraggingRef.current && activeSegmentId) {
       // Video paused/stopped and NOT dragging - auto-expand modal to show active segment
-      // Always open the modal when paused, even if it's the same segment
+      // Use saved view state if exists, otherwise determine based on tasks
+      const segmentTasks = remakeTasks[activeSegmentId] || [];
+      const hasTasks = segmentTasks.length > 0;
+      const savedView = segmentViewStates[activeSegmentId];
+      const initialView: 'INPUT' | 'RESULTS' = savedView || (hasTasks ? 'RESULTS' : 'INPUT');
+
       setRemakeModal({
         isOpen: true,
         segmentId: activeSegmentId,
         autoClosed: false,
-        initialView: 'INPUT'
+        initialView: initialView
       });
     }
-  }, [isPlaying, currentTime, segments]);
+  }, [isPlaying, currentTime, segments, remakeTasks, segmentViewStates]);
 
   // Ref to track dragging state to avoid dependency loops or stale closures in the effect above if we used state
   const isDraggingRef = useRef(false);
@@ -183,11 +189,17 @@ const App: React.FC = () => {
 
     // If paused and there's an active segment, expand modal
     if (!isPlaying && activeSegmentId) {
+      // Use saved view state if exists, otherwise determine based on tasks
+      const segmentTasks = remakeTasks[activeSegmentId] || [];
+      const hasTasks = segmentTasks.length > 0;
+      const savedView = segmentViewStates[activeSegmentId];
+      const initialView: 'INPUT' | 'RESULTS' = savedView || (hasTasks ? 'RESULTS' : 'INPUT');
+
       setRemakeModal({
         isOpen: true,
         segmentId: activeSegmentId,
         autoClosed: false,
-        initialView: 'INPUT'
+        initialView: initialView
       });
     }
   };
@@ -356,8 +368,9 @@ const App: React.FC = () => {
     const segmentTasks = remakeTasks[segment.id] || [];
     const hasTasks = segmentTasks.length > 0;
 
-    // If segment has tasks, open RESULTS view; otherwise open INPUT view
-    const initialView: 'INPUT' | 'RESULTS' = hasTasks ? 'RESULTS' : 'INPUT';
+    // Use saved view state if exists, otherwise determine based on tasks
+    const savedView = segmentViewStates[segment.id];
+    const initialView: 'INPUT' | 'RESULTS' = savedView || (hasTasks ? 'RESULTS' : 'INPUT');
 
     // Open the modal for this segment
     setRemakeModal({
@@ -505,6 +518,43 @@ const App: React.FC = () => {
     }, 2000);
   };
 
+  // Handle applying original segment (revert to original)
+  const handleApplyOriginal = (segment: Segment) => {
+    // 1. Set applying state
+    setApplyingSegmentId(segment.id);
+
+    // 2. Clear "New" status immediately
+    setNewlyModifiedSegments(prev => {
+      const next = new Set(prev);
+      next.delete(segment.id);
+      return next;
+    });
+
+    // 3. Simulate Application Delay - revert to original thumbnail
+    setTimeout(() => {
+      setSegments(prev => prev.map(s => {
+        if (s.id === segment.id) {
+          // Revert to original thumbnail (assuming we have it stored somewhere)
+          // For now, we'll use a placeholder - in real app, you'd restore from original data
+          return { ...s, thumbnail: segment.thumbnail };
+        }
+        return s;
+      }));
+      setApplyingSegmentId(null);
+      showToast("Reverted to Original");
+    }, 2000);
+  };
+
+  // Handle view change to save state per segment
+  const handleViewChange = (segmentId: string | null, view: 'INPUT' | 'RESULTS') => {
+    if (segmentId) {
+      setSegmentViewStates(prev => ({
+        ...prev,
+        [segmentId]: view
+      }));
+    }
+  };
+
   // --- Render ---
 
   // Active segment based on playhead position
@@ -562,6 +612,7 @@ const App: React.FC = () => {
                 onGenerate={handleGenerateRemake}
                 tasks={remakeModal.segmentId ? (remakeTasks[remakeModal.segmentId] || []) : []}
                 onApply={handleApplyResult}
+                onApplyOriginal={handleApplyOriginal}
                 initialView={remakeModal.initialView}
                 hasNewResults={remakeModal.segmentId ? newlyModifiedSegments.has(remakeModal.segmentId) : false}
                 onResultViewed={(taskId) => {
@@ -574,6 +625,7 @@ const App: React.FC = () => {
                     });
                   }
                 }}
+                onViewChange={(view) => handleViewChange(remakeModal.segmentId, view)}
               />
             </div>
           </div>

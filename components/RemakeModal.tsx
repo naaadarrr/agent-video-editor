@@ -20,9 +20,11 @@ interface RemakeModalProps {
   onClose: () => void;
   onGenerate: (prompt: string, images: string[]) => void;
   onApply: (task: RemakeTask) => void;
+  onApplyOriginal?: (segment: Segment) => void;
   initialView?: ModalView;
   hasNewResults?: boolean;
   onResultViewed?: (taskId: string) => void;
+  onViewChange?: (view: ModalView) => void;
 }
 
 export const RemakeModal: React.FC<RemakeModalProps> = ({
@@ -32,9 +34,11 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   onClose,
   onGenerate,
   onApply,
+  onApplyOriginal,
   initialView = 'INPUT',
   hasNewResults = false,
-  onResultViewed
+  onResultViewed,
+  onViewChange
 }) => {
   // --- State ---
   const [view, setView] = useState<ModalView>(initialView);
@@ -55,6 +59,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
   // Refs
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prevSegmentIdRef = useRef<string | null>(null);
+  const prevInitialViewRef = useRef<ModalView | undefined>(undefined);
   const uploadButtonRef = useRef<HTMLButtonElement>(null);
   const [suggestionsPosition, setSuggestionsPosition] = useState<{ top: number; left: number } | null>(null);
 
@@ -63,9 +68,12 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
     if (isOpen) {
       // Only reset view when segment changes or modal first opens
       const segmentChanged = prevSegmentIdRef.current !== segment?.id;
-      if (segmentChanged) {
+      const initialViewChanged = prevInitialViewRef.current !== initialView;
+
+      if (segmentChanged || (segment?.id === prevSegmentIdRef.current && initialViewChanged)) {
         setView(initialView);
         prevSegmentIdRef.current = segment?.id || null;
+        prevInitialViewRef.current = initialView;
       }
       // When opening RESULTS view, clear the "new" status for this segment
       if (initialView === 'RESULTS' && segment?.id && hasNewResults && segmentChanged) {
@@ -73,6 +81,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
       }
     } else {
       prevSegmentIdRef.current = null;
+      prevInitialViewRef.current = undefined;
       // Clear suggestions timeout on close
       if (suggestionsTimeoutRef.current) {
         clearTimeout(suggestionsTimeoutRef.current);
@@ -87,7 +96,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
         setShowAgentSuggestions(false);
       }, 300);
     }
-  }, [isOpen, segment?.id, initialView, hasNewResults, onResultViewed]);
+  }, [isOpen, segment?.id, initialView, hasNewResults, onResultViewed, onViewChange]);
 
   // Update suggestions position when showing
   useEffect(() => {
@@ -140,6 +149,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
     const images = uploadItems.map(i => i.previewUrl);
     onGenerate(prompt, images);
     setView('RESULTS');
+    onViewChange && onViewChange('RESULTS');
 
     // Clear "new" status when switching to RESULTS view
     if (segment?.id && hasNewResults) {
@@ -194,12 +204,15 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
         <div className="px-5 py-4 border-b border-white/[0.02] flex items-center justify-between bg-[#151516] shrink-0">
           <div className="flex items-center gap-2">
             {view === 'RESULTS' && (
-              <button onClick={() => setView('INPUT')} className="mr-2 text-gray-500 hover:text-white">
+              <button onClick={() => {
+                setView('INPUT');
+                onViewChange && onViewChange('INPUT');
+              }} className="mr-2 text-gray-500 hover:text-white">
                 <ArrowLeft size={16} />
               </button>
             )}
             <span className="font-semibold text-white">
-              {view === 'INPUT' ? 'Remake' : `Remake Results: Scene ${segment?.index}`}
+              {view === 'INPUT' ? 'Remake' : `Remake Results: Shot ${segment?.index}`}
             </span>
           </div>
 
@@ -209,6 +222,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
               <button
                 onClick={() => {
                   setView('RESULTS');
+                  onViewChange && onViewChange('RESULTS');
                   // Clear "new" status when switching to RESULTS view
                   if (segment?.id && hasNewResults) {
                     onResultViewed && onResultViewed(segment.id);
@@ -353,9 +367,11 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
               <VideoResultCard
                 isOriginal={true}
                 originalSegment={segment}
+                onApply={segment && onApplyOriginal ? () => onApplyOriginal(segment) : undefined}
                 onCardClick={() => setFullscreenPreview({
                   videoUrl: segment?.videoUrl || '/videos/previewvideo.mp4',
-                  title: `Scene ${segment?.index} - Original`
+                  title: `Shot ${segment?.index} - Original`,
+                  onApply: segment && onApplyOriginal ? () => onApplyOriginal(segment) : undefined
                 })}
               />
 
@@ -369,7 +385,7 @@ export const RemakeModal: React.FC<RemakeModalProps> = ({
                     if (task.status === 'completed') {
                       setFullscreenPreview({
                         videoUrl: task.videoUrl || '/videos/previewvideo.mp4',
-                        title: `Scene ${segment?.index} - Completed`,
+                        title: `Shot ${segment?.index} - Completed`,
                         onApply: () => onApply(task)
                       });
                     }

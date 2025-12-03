@@ -19,7 +19,7 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
 }) => {
     if (isOriginal && originalSegment) {
         return (
-            <div className="flex flex-col">
+            <div className="flex flex-col animate-in fade-in zoom-in-95 duration-300">
                 <div
                     className="relative aspect-[9/16] bg-black rounded-lg overflow-hidden border border-white/10 group cursor-pointer"
                     onClick={() => onCardClick && onCardClick()}
@@ -41,6 +41,22 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
                             </svg>
                         </div>
                     </div>
+
+                    {/* Apply Button - Slides up from bottom on hover */}
+                    {onApply && (
+                        <div className="absolute inset-x-0 bottom-0 translate-y-full group-hover:translate-y-0 transition-transform duration-300">
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onApply && onApply();
+                                }}
+                                className="w-full py-3 bg-white text-black text-sm font-medium flex items-center justify-center gap-2 hover:bg-gray-100 transition-colors"
+                            >
+                                <CheckCircle2 size={14} />
+                                Apply Change
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -109,11 +125,19 @@ export const VideoResultCard: React.FC<VideoResultCardProps> = ({
                                         />
                                     </div>
 
-                                    {/* Auxiliary Text - Dynamic based on progress */}
-                                    <span className="text-xs text-gray-500 uppercase tracking-wider">
-                                        {task.progress < 30 ? 'Generating Image' :
-                                            task.progress < 90 ? 'Image to Video' :
-                                                'Post Processing'}
+                                    {/* Unified Text with shimmer light effect */}
+                                    <span className="relative text-xs tracking-wider overflow-hidden inline-block">
+                                        <span 
+                                            className="inline-block animate-[shimmer-text_2s_ease-in-out_infinite] bg-clip-text text-transparent" 
+                                            style={{ 
+                                                backgroundImage: 'linear-gradient(to right, rgba(156, 163, 175, 0.5), rgba(255, 255, 255, 1), rgba(156, 163, 175, 0.5))',
+                                                backgroundSize: '200% 100%',
+                                                WebkitBackgroundClip: 'text',
+                                                WebkitTextFillColor: 'transparent'
+                                            }}
+                                        >
+                                            Remaking...
+                                        </span>
                                     </span>
                                 </div>
                             )}

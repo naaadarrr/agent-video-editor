@@ -28,7 +28,7 @@ export const ResultListView: React.FC<ResultListViewProps> = ({
           Back to Editor
         </button>
         <div className="mx-4 h-4 w-px bg-white/10" />
-        <h2 className="text-white font-semibold">Remake Results: Scene {originalSegment.index}</h2>
+        <h2 className="text-white font-semibold">Remake Results: Shot {originalSegment.index}</h2>
       </div>
 
       {/* Grid Content */}
